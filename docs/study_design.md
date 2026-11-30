@@ -114,19 +114,34 @@ driver trait at a time and three shapes are compared in
 The [requirement map](research/scope_and_assumptions.md) lists every item of the course
 guide with its evidence and status. This study covers the shared foundation, the
 calibration evidence and the focused study that CEE 281 adds. **It does not cover the
-final pathway**, which the guide requires in addition to ramp metering: the project
-takes traffic-signal control on the course's supplied intersection (chosen
-2026-11-19), not built yet.
+final pathway**, which the guide requires in addition to ramp metering: traffic-signal
+control on an isolated intersection the project built, because none was supplied (D026;
+[record](../experiments/signal_control.md)).
+
+## The final study (D029)
+
+The ablation is repeated on the model as revised after the mid-report: a yielding driver
+also brakes for its own leader (D028), the meter releases as its posted sign says (D025),
+and ALINEA's queue rule is tied to what its loops can count. The revisions are settings
+shared by every case of `configs/i405_final_study.yaml`; the site file keeps the model of
+D024. Step 2 of the calibration was repeated on the revised model and its held-out
+criteria are met. Six cases are added (the exit's allowance 10 % down and up, and each
+revision taken back), time per vehicle is reported by origin, and a replication repeats
+the cases that count on new seeds and a second day. Design, validation, the twelve
+predictions and the results (nine supported, three contradicted in part):
+[record](../experiments/final_study.md). Run: `scripts/run_final_study.sh`.
 
 ## Open items
 
-1. The final pathway, traffic-signal control: obtain the course's intersection
-   scaffold and build the controller comparison on it.
+1. The final pathway is built on a project-built intersection (D026); the instructor's
+   confirmation that this replaces the supplied scaffold is open.
 2. The field count at the ramp (planned 2026-11-20): queue per minute, releases per
    minute, how the meter runs, where the mainline loops sit relative to the gore. It is
    the course's manual audit and it settles two assumptions.
 3. The observation component is met in a minimal form
    ([record](../experiments/estimate_and_forecast.md)). Ask whether an individual project
    owes more than that.
-4. Commit the repository and give it a remote; the reports need a link.
+4. The final study and its replication ran on 2026-11-30
+   ([results](../experiments/final_study.md)); a second observed day for the whole
+   study is open.
 5. The ramp's own metering plan from Caltrans District 7.

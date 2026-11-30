@@ -275,6 +275,35 @@ def test_mix_variant_scales_each_origin_and_can_use_the_shoulder_lane(cfg, tmp_p
         ablation.build_config(cfg, profile)
 
 
+def test_exit_factor_scales_the_allowance_of_the_exit(cfg, tmp_path):
+    cfg["demand"]["pems_file"] = str(extract(tmp_path / "slow.csv", speed=30))
+    scale = {"kind": "scale", "factor": 1.0}
+    cfg["ablation"]["variants"] = [
+        {"id": "day", **scale},
+        {"id": "same", **scale, "exit_factor": 1.0},
+        {"id": "less", **scale, "exit_factor": 0.9},
+        {"id": "more", **scale, "exit_factor": 1.1},
+        {"id": "open", **scale, "exit_factor": 10},
+    ]
+    profile = ablation.historical_profile(cfg["demand"])
+    sim_cfg = ablation.build_config(cfg, profile)
+    by = {s["id"]: s["periods"] for s in sim_cfg["scenarios"]}
+    assert by["same"] == by["day"]  # a factor of one repeats the observed boundary
+    allowance = profile["merge_lane_veh_per_s"].iloc[0]
+    idm, v0 = sim_cfg["vehicle"]["idm"], sim_cfg["mainline"]["desired_speed_mps"]
+    for name, factor in (("less", 0.9), ("day", 1.0), ("more", 1.1)):
+        flow = micro.equilibrium_flow(by[name][0]["exit_speed_mps"], v0, 5.0, idm)
+        assert flow == pytest.approx(factor * allowance, rel=1e-3)
+    # An allowance above the lane's capacity restricts nothing.
+    assert all("exit_speed_mps" not in period for period in by["open"])
+    table = ablation.analytic_table(cfg, profile).set_index("variant")
+    assert table.loc["less", "dd1_unserved_veh"] == pytest.approx(2 * 10.6)
+    assert table.loc["more", "dd1_unserved_veh"] == 0
+    cfg["ablation"]["variants"] = [{"id": "x", **scale, "exit_factor": 0}]
+    with pytest.raises(ValueError, match="exit_factor"):
+        ablation.build_config(cfg, profile)
+
+
 def test_analytic_table_queues_what_the_exit_refuses_and_times_the_cap(cfg, tmp_path):
     # 30 mph at the station: the exit takes the observed 106 veh per 5 minutes and no more.
     cfg["demand"]["pems_file"] = str(extract(tmp_path / "slow.csv", speed=30))

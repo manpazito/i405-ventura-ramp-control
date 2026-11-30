@@ -1,0 +1,19 @@
+# The meter's release as reported on site by the author on 2026-11-29: two vehicles per
+# green, and the green goes to the lane whose vehicle reached the stop line first. The
+# model's baseline releases one vehicle per green and alternates lanes. Both keep the
+# commanded rate in veh/h. Each pair of cases differs only in the release; rule effects
+# (rule minus no meter) are compared between the two members of a pair. Run:
+#   uv run arm-study --config configs/i405_release.yaml --output results/release-check
+site: configs/i405.yaml
+seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+variants: [historical]
+controllers: [none, fixed, caltrans, alinea]
+decision: {metric: congested_min, at_least: 5}
+rule_contrasts: [[alinea, caltrans], [alinea, fixed], [caltrans, fixed]]
+cases:
+  - {id: baseline}
+  - {id: release_2_first_come, set: {micro.meter.vehicles_per_green: 2, micro.meter.lane_order: first_come}}
+  - {id: demand_0.9, variant: {kind: scale, factor: 0.9}}
+  - {id: demand_0.9_release, variant: {kind: scale, factor: 0.9}, set: {micro.meter.vehicles_per_green: 2, micro.meter.lane_order: first_come}}
+  - {id: free_exit, variant: {kind: scale, factor: 1.0, free_exit: true}}
+  - {id: free_exit_release, variant: {kind: scale, factor: 1.0, free_exit: true}, set: {micro.meter.vehicles_per_green: 2, micro.meter.lane_order: first_come}}

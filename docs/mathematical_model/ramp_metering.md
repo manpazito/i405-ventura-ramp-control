@@ -178,3 +178,56 @@ equilibrium curve as the loop sees it: 0.26 for the site (0.2605 computed) and 0
 the demo (0.2205). `tests/test_micro.py` recomputes it for each configuration. The table
 above describes the state before the fix. The run at 0.24 is kept as a second point: the
 detector's flow is within 1 % of capacity from 23 to 26 % occupancy.
+
+## ALINEA's queue rule (as simulated), and its revision of 2026-11-29 (D029)
+
+The queue rule follows ALINEA/Q as secondary sources describe it; the paper (Smaragdis
+and Papageorgiou 2003, *Transp. Res. Rec.* 1856, doi 10.3141/1856-08) could not be
+opened, so the formula is unverified. A second attempt on 2026-11-29 found no open copy:
+the publisher's page is restricted, three repositories refused the request, and the one
+report that could be read (TTI 0-4629-1, 2004) does not state the rule. With the queue
+estimate $\hat w_t$ (vehicles counted in at the queue loop minus vehicles counted out at
+the stop line), its target $w^*$, the measured ramp arrivals $d_t$ in veh/s and the
+control interval $\Delta_c$, the rate that returns the queue to its target in one
+interval is
+
+$$
+r^{\rm Q}_t=\frac{\hat w_t-w^*}{\Delta_c}+d_t,
+\qquad
+r_t=\max\!\left(r^{\rm raw}_t,\;r^{\rm Q}_t\right),
+$$
+
+bounded to $[r_{\min},r_{\max}]$. In D024 and earlier runs $w^*$ is a fixed 20 vehicles.
+
+**What the loops can count.** $\hat w_t$ cannot exceed the vehicles that fit between
+the queue loop and the stop line:
+
+$$
+w_{\max}=\frac{\sum_j n_j\,\ell_j}{s_0+l},
+$$
+
+where $\ell_j$ is the length of ramp section $j$ between the two loops, $n_j$ its lanes,
+$s_0$ the standstill gap and $l$ the vehicle length. At the site
+$w_{\max}=54.5\times3/7=23.4$ vehicles, and with $s_0=3$ m only 20.4, where the fixed
+target of 20 is reached in 3 % of samples and the rule stops working (rule ablation,
+`s0_high`). With `control.queue_target_share` $=\sigma$ the target is
+
+$$
+w^*=\sigma\,w_{\max},
+$$
+
+18.7 vehicles for $\sigma=0.8$ at the baseline. $\sigma$ is an assumption (the fixed
+target was 80 % of the whole storage).
+
+**Second trigger.** A queue past the queue loop is invisible to the counts but covers
+the loop. With `control.alinea.queue_override`, while the loop's occupancy over the last
+interval is at or above $o^{\rm Q}$ the command steps up from the applied rate, as in the
+Caltrans plan above:
+
+$$
+r_t=\max\!\left(r^{\rm raw}_t,\;r^{\rm Q}_t,\;r_{t-1}\right)+\delta^{\rm Q}.
+$$
+
+The final study uses the Caltrans override's values, $o^{\rm Q}=0.5$ and
+$\delta^{\rm Q}=2\times120$ veh/h. Both settings are off by default, and each is taken
+back in one case of the final study ([record](../../experiments/final_study.md)).

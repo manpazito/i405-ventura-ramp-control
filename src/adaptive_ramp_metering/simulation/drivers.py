@@ -37,6 +37,8 @@ METRICS = {
     "congested_min": "Persistent congestion at the mainline station (min)",
     "served_pct": "Demand served in the window (%)",
     "time_per_veh_min": "Time in system per vehicle (min)",
+    "time_per_ramp_veh_min": "Time in system per ramp vehicle (min)",
+    "time_per_mainline_veh_min": "Time in system per freeway vehicle (min)",
     "boundary_ramp_max_veh": "Peak queue held on Ventura Blvd (veh)",
     "nonpositive_gap_events": "Steps with overlapping vehicles",
 }
@@ -78,14 +80,7 @@ def _case_config(site: dict, case: dict) -> dict:
     cfg = copy.deepcopy(site)
     # The copy's own vehicle settings, so that `set` stays within this case.
     cfg["micro"]["vehicle"] = _vehicle(cfg, case)
-    for path, value in case.get("set", {}).items():
-        *parents, key = path.split(".")
-        node = cfg
-        for name in parents:
-            node = node[name] if isinstance(node, dict) and name in node else None
-        if not isinstance(node, dict) or key not in node:
-            raise ValueError(f"case {case['id']}: no configuration value at {path}")
-        node[key] = value
+    _assign(cfg, case.get("set", {}), f"case {case['id']}")
     if "variant" in case:
         cfg["ablation"]["variants"] = [
             {**case["variant"], "id": v["id"]} for v in cfg["ablation"]["variants"]
@@ -93,8 +88,23 @@ def _case_config(site: dict, case: dict) -> dict:
     return cfg
 
 
+def _assign(cfg: dict, values: dict, where: str) -> None:
+    """Assign existing configuration values by dotted path, in place."""
+    for path, value in values.items():
+        *parents, key = path.split(".")
+        node = cfg
+        for name in parents:
+            node = node[name] if isinstance(node, dict) and name in node else None
+        if not isinstance(node, dict) or key not in node:
+            raise ValueError(f"{where}: no configuration value at {path}")
+        node[key] = value
+
+
 def _site(study: dict) -> dict:
+    """The site configuration with the study's `model` settings, which every case
+    shares (dotted paths, as in a case's `set`)."""
     site = yaml.safe_load(Path(study["site"]).read_text(encoding="utf-8"))
+    _assign(site, study.get("model", {}), "study model")
     if "shoulder_lane" in study:  # lets a case take its through traffic from that lane
         site["demand"]["shoulder_lane"] = study["shoulder_lane"]
     return site
@@ -166,6 +176,11 @@ def run_study(
     requested = rows["requested_ramp_veh"] + rows["requested_mainline_veh"]
     rows["served_pct"] = 100 * rows["exited_veh"] / requested
     rows["time_per_veh_min"] = rows["total_time_veh_s"] / requested / 60
+    ramp_s = rows["ramp_origin_time_veh_s"]
+    rows["time_per_ramp_veh_min"] = ramp_s / rows["requested_ramp_veh"] / 60
+    rows["time_per_mainline_veh_min"] = (
+        (rows["total_time_veh_s"] - ramp_s) / rows["requested_mainline_veh"] / 60
+    )
     rows.to_csv(output / "evaluation.csv", index=False)
     (output / "config.yaml").write_text(
         yaml.safe_dump({"study": study, "site": site}, sort_keys=False)
@@ -267,6 +282,8 @@ def report(output: Path) -> pd.DataFrame:
     cfg = yaml.safe_load((output / "config.yaml").read_text())
     study, site = cfg["study"], cfg["site"]
     rows = pd.read_csv(output / "evaluation.csv")
+    # Runs recorded before a measure existed are reported without it.
+    metrics = [m for m in METRICS if m in rows]
     cases = [case["id"] for case in study["cases"]]
     decision = study["decision"]
     cell = rows.set_index(["case", "variant", "controller", "seed"]).sort_index()
@@ -281,7 +298,7 @@ def report(output: Path) -> pd.DataFrame:
     differences, effects = [], []
     for variant in study["variants"]:
         for controller in study["controllers"]:
-            for metric in METRICS:
+            for metric in metrics:
                 for case, against in pairs:
                     a = over_seeds(case, variant, controller, metric)
                     b = over_seeds(against, variant, controller, metric)
@@ -337,7 +354,7 @@ def report(output: Path) -> pd.DataFrame:
     rules = []
     for case in cases:
         for variant in study["variants"]:
-            for metric in METRICS:
+            for metric in metrics:
                 floor = decision["at_least"] if metric == decision["metric"] else 0
                 for a_rule, b_rule in study.get("rule_contrasts", []):
                     a = over_seeds(case, variant, a_rule, metric)

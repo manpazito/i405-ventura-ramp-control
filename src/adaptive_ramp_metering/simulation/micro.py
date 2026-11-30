@@ -166,6 +166,9 @@ class Vehicle:
     origin: str
     driver: Driver
     released: bool = False
+    at_line_s: float | None = (
+        None  # when it first stood at the stop line as its lane's front
+    )
     acc: float = 0.0
     leader: "Vehicle | None" = None  # effective leader from the last step
 
@@ -217,9 +220,12 @@ def validate_config(cfg: dict) -> None:
     _fields(cfg["vehicle"]["idm"], "a_mps2 b_mps2 time_gap_s s0_m delta", "idm")
     for key, value in cfg["vehicle"]["idm"].items():
         _number(value, key)
-    _fields(cfg["lane_change"], "zone_m b_safe_mps2", "lane_change")
-    for key, value in cfg["lane_change"].items():
+    numeric = {k: v for k, v in cfg["lane_change"].items() if k != "yield_rule"}
+    _fields(numeric, "zone_m b_safe_mps2", "lane_change (plus optional yield_rule)")
+    for key, value in numeric.items():
         _number(value, key)
+    if cfg["lane_change"].get("yield_rule", "nearest") not in ("nearest", "min_both"):
+        raise ValueError("lane_change.yield_rule must be nearest or min_both")
     _fields(cfg["ramp"], "sections", "ramp")
     sections = cfg["ramp"]["sections"]
     if not isinstance(sections, list) or not sections:
@@ -242,9 +248,19 @@ def validate_config(cfg: dict) -> None:
     )
     for key, value in cfg["mainline"].items():
         _number(value, key)
-    _fields(cfg["meter"], "stop_line_m release_window_m", "meter")
+    optional = {"vehicles_per_green", "lane_order"}
+    _fields(
+        {k: v for k, v in cfg["meter"].items() if k not in optional},
+        "stop_line_m release_window_m",
+        "meter (plus optional vehicles_per_green, lane_order)",
+    )
     stop = _number(cfg["meter"]["stop_line_m"], "stop_line_m")
     _number(cfg["meter"]["release_window_m"], "release_window_m")
+    per_green = cfg["meter"].get("vehicles_per_green", 1)
+    if not isinstance(per_green, int) or per_green < 1:
+        raise ValueError("meter.vehicles_per_green must be a positive integer")
+    if cfg["meter"].get("lane_order", "alternate") not in ("alternate", "first_come"):
+        raise ValueError("meter.lane_order must be alternate or first_come")
     if stop >= ramp_length:
         raise ValueError("meter.stop_line_m must lie on the ramp")
     det = cfg["detectors"]
@@ -278,9 +294,17 @@ def validate_config(cfg: dict) -> None:
     _fields(
         ctrl,
         "interval_s min_rate_veh_per_s max_rate_veh_per_s fixed_rate_veh_per_s alinea "
-        "queue_target_veh fault_hold_s" + (" caltrans" if "caltrans" in ctrl else ""),
+        "queue_target_veh fault_hold_s"
+        + (" caltrans" if "caltrans" in ctrl else "")
+        + (" queue_target_share" if "queue_target_share" in ctrl else ""),
         "control",
     )
+    if ctrl.get("queue_target_share") is not None:
+        _number(ctrl["queue_target_share"], "queue_target_share")
+        if not det["ramp_entry_m"] < cfg["meter"]["stop_line_m"]:
+            raise ValueError(
+                "queue_target_share needs the queue loop before the stop line"
+            )
     if "caltrans" in ctrl:
         plan = ctrl["caltrans"]
         _fields(
@@ -327,7 +351,19 @@ def validate_config(cfg: dict) -> None:
         <= ctrl["max_rate_veh_per_s"]
     ):
         raise ValueError("fixed rate must lie within the rate bounds")
-    _fields(ctrl["alinea"], "gain_veh_per_s_per_occupancy target_occupancy", "alinea")
+    alinea = ctrl["alinea"]
+    _fields(
+        alinea,
+        "gain_veh_per_s_per_occupancy target_occupancy"
+        + (" queue_override" if "queue_override" in alinea else ""),
+        "alinea",
+    )
+    if alinea.get("queue_override") is not None:
+        override = alinea["queue_override"]
+        _fields(override, "occupancy step_veh_per_s", "alinea.queue_override")
+        if not 0 < _number(override["occupancy"], "queue_override occupancy") <= 1:
+            raise ValueError("queue_override occupancy must be a fraction in (0, 1]")
+        _number(override["step_veh_per_s"], "queue_override step_veh_per_s")
     _number(ctrl["alinea"]["gain_veh_per_s_per_occupancy"], "gain")
     if not 0 < _number(ctrl["alinea"]["target_occupancy"], "target_occupancy") < 1:
         raise ValueError("target_occupancy must be a fraction strictly between 0 and 1")
@@ -443,6 +479,7 @@ class Simulation:
         self.idm = cfg["vehicle"]["idm"]
         self.length = cfg["vehicle"]["length_m"]
         self.stop = cfg["meter"]["stop_line_m"]
+        self.ctrl = {**cfg["control"], "queue_target_veh": queue_target(cfg)}
         self.metered = controller != "none"
         self.rng = np.random.default_rng(seed)
         self.spread = cfg["vehicle"].get("spread", {})
@@ -513,7 +550,7 @@ class Simulation:
         self.ddl_arrivals = 0
         self.ddl_departures = 0.0
         self.ddl_abs_error = 0.0
-        self.delay = self.boundary_wait = self.time_spent = 0.0
+        self.delay = self.boundary_wait = self.time_spent = self.ramp_time = 0.0
         self.boundary_ramp_wait = 0.0
         self.max_boundary_ramp = 0
         self.min_gap = math.inf
@@ -594,6 +631,8 @@ class Simulation:
             ddl_queue = self.ddl_arrivals - self.ddl_departures
             self.ddl_abs_error += abs(ddl_queue - queue) * h
         self.time_spent += h * (len(self.vehicles) + int(self.waiting.sum()))
+        ramp_in_system = self.entered[0] - self.exited_ramp_origin + self.waiting[0]
+        self.ramp_time += h * int(ramp_in_system)
         self.boundary_wait += h * int(self.waiting.sum())
         self.boundary_ramp_wait += h * int(self.waiting[0])
         self.max_boundary_ramp = max(self.max_boundary_ramp, int(self.waiting[0]))
@@ -709,6 +748,12 @@ class Simulation:
             veh.lane = tgt
 
     def _release(self, t: float) -> None:
+        meter = self.cfg["meter"]
+        if (
+            meter.get("vehicles_per_green", 1) > 1
+            or meter.get("lane_order", "alternate") == "first_come"
+        ):
+            return self._release_platoon(t)
         if t < self.next_release - 1e-9:
             return
         window = self.cfg["meter"]["release_window_m"]
@@ -731,6 +776,46 @@ class Simulation:
                 self.rr = idx
                 self.next_release = t + 1 / self.rate
                 return
+
+    def _release_platoon(self, t: float) -> None:
+        """Up to `vehicles_per_green` vehicles of one lane per green; with `first_come`
+        the green goes to the lane whose front vehicle reached the line first. The
+        commanded rate (veh/s) is kept: the next green waits released / rate."""
+        meter = self.cfg["meter"]
+        window, per_green = (
+            meter["release_window_m"],
+            meter.get("vehicles_per_green", 1),
+        )
+        queues: dict[int, list[Vehicle]] = {k: [] for k in self.meter_lanes}
+        for v in self.vehicles:
+            if v.lane in queues and not v.released and v.x < self.stop:
+                queues[v.lane].append(v)
+        for q in queues.values():
+            q.sort(key=lambda v: -v.x)
+            if q and q[0].at_line_s is None and self.stop - q[0].x <= window:
+                q[0].at_line_s = t
+        if t < self.next_release - 1e-9:
+            return
+        n = len(self.meter_lanes)
+        order = [self.meter_lanes[(self.rr + 1 + i) % n] for i in range(n)]
+        ready = [k for k in order if queues[k] and queues[k][0].at_line_s is not None]
+        if not ready:
+            return
+        if meter.get("lane_order", "alternate") == "first_come":
+            ready.sort(key=lambda k: queues[k][0].at_line_s)  # stable: ties alternate
+        k = ready[0]
+        # shortcut: a follower counts as at the line within two release windows; the
+        # 2-per-green spacing on this ramp is unmeasured, refine if a site count gives it.
+        group = [
+            v
+            for j, v in enumerate(queues[k][:per_green])
+            if self.stop - v.x <= window * (1 + j)
+        ]
+        for v in group:
+            v.released = True
+        self.releases += len(group)
+        self.rr = self.meter_lanes.index(k)
+        self.next_release = t + len(group) / self.rate
 
     def _move(self) -> None:
         h, vehs = self.h, self.vehicles
@@ -755,6 +840,9 @@ class Simulation:
             return
         n = len(vehs)
         gap, dv, v, v0 = np.empty(n), np.empty(n), np.empty(n), np.empty(n)
+        # min_both: a yielding vehicle also brakes for its own leader (D028).
+        min_both = self.cfg["lane_change"].get("yield_rule", "nearest") == "min_both"
+        alt: dict[int, tuple[float, float, Vehicle]] = {}
         by_lane: dict[int, list[Vehicle]] = {k: [] for k in range(len(self.lanes))}
         for veh in sorted(vehs, key=lambda o: o.x):
             by_lane[veh.lane].append(veh)
@@ -819,7 +907,10 @@ class Simulation:
                             )
                             >= -b_safe
                         ):
-                            g, vl, veh.leader = go, other.v, other
+                            if min_both:
+                                alt[i] = (go, veh.v - other.v, other)
+                            else:
+                                g, vl, veh.leader = go, other.v, other
             gap[i], dv[i] = g, veh.v - vl
         # Every vehicle's own values as arrays, so IDM is evaluated once for all of them.
         own = {
@@ -828,9 +919,19 @@ class Simulation:
             if field in self.idm
         }
         # IDM has no braking limit; a car cannot brake harder than its tyres allow.
-        acc = np.maximum(
-            idm_acceleration(v, v0, gap, dv, {**self.idm, **own}), -MAX_DECEL_MPS2
-        )
+        params = {**self.idm, **own}
+        acc = idm_acceleration(v, v0, gap, dv, params)
+        if alt:
+            idx = np.fromiter(alt, dtype=int)
+            gap2, dv2 = gap.copy(), dv.copy()
+            gap2[idx] = [alt[i][0] for i in idx]
+            dv2[idx] = [alt[i][1] for i in idx]
+            acc2 = idm_acceleration(v, v0, gap2, dv2, params)
+            for i in idx:
+                if acc2[i] < acc[i]:
+                    vehs[i].leader = alt[i][2]
+            acc = np.minimum(acc, acc2)
+        acc = np.maximum(acc, -MAX_DECEL_MPS2)
         x_old = np.array([veh.x for veh in vehs])
         x_new, v_new = ballistic_step(x_old, v, acc, h)
         self.delay += float(h * np.sum(1 - v / v0))
@@ -928,7 +1029,7 @@ class Simulation:
             else entry["count"] / (entry["interval_end_s"] - entry["interval_start_s"])
         )
         command = decide(
-            self.cfg["control"],
+            self.ctrl,
             self.controller,
             t,
             self.rate,
@@ -972,6 +1073,7 @@ class Simulation:
             "boundary_ramp_wait_veh_s": self.boundary_ramp_wait,
             "boundary_ramp_max_veh": self.max_boundary_ramp,
             "total_time_veh_s": self.time_spent,
+            "ramp_origin_time_veh_s": self.ramp_time,
             "min_gap_m": self.min_gap,
             "nonpositive_gap_events": self.nonpositive_gaps,
             "queue_control_count": reasons.count("queue_control"),
@@ -1011,6 +1113,23 @@ def simulate(
     ):
         raise ValueError(f"unknown scenario or controller: {scenario_id}, {controller}")
     return Simulation(cfg, scenario, controller, seed, trace).run()
+
+
+def queue_target(cfg: dict) -> float:
+    """ALINEA/Q's queue target (veh): `queue_target_veh`, or with `queue_target_share`
+    that share of the vehicles that fit between the queue loop and the stop line at the
+    standstill spacing s0 + length, which is what the loop counts can see (D029)."""
+    ctrl = cfg["control"]
+    if ctrl.get("queue_target_share") is None:
+        return ctrl["queue_target_veh"]
+    low, high = cfg["detectors"]["ramp_entry_m"], cfg["meter"]["stop_line_m"]
+    lane_m = start = 0.0
+    for section in cfg["ramp"]["sections"]:
+        end = start + section["length_m"]
+        lane_m += section["lanes"] * max(0.0, min(high, end) - max(low, start))
+        start = end
+    spacing = cfg["vehicle"]["idm"]["s0_m"] + cfg["vehicle"]["length_m"]
+    return ctrl["queue_target_share"] * lane_m / spacing
 
 
 def plot_scenario(cfg: dict, scenario: dict, runs: dict[str, dict], path: Path) -> None:
@@ -1065,9 +1184,7 @@ def plot_scenario(cfg: dict, scenario: dict, runs: dict[str, dict], path: Path) 
                 lw=2,
                 label="D/D/1 vertical queue",
             )
-        ax.axhline(
-            ctrl["queue_target_veh"], color="#777", lw=1, ls="--", label="queue target"
-        )
+        ax.axhline(queue_target(cfg), color="#777", lw=1, ls="--", label="queue target")
         ax = axes[2, c]
         if name != "none":
             ax.step(

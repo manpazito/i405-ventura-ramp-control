@@ -25,6 +25,7 @@ micro: # schema of configs/micro.yaml (ramp-micro-v1); scenarios are built from 
   lane_change:
     zone_m: 70 # [assumed] starts just after the stop line and at the gore
     b_safe_mps2: 4.0
+    yield_rule: nearest # D023 and earlier runs; min_both (D028) also brakes for the own-lane leader, configs/i405_validation_yield.yaml
   ramp:
     sections:
       - {id: approach, lanes: 3, length_m: 95, desired_speed_mps: 11} # length [sketch]; 25 mph [assumed]
@@ -38,6 +39,8 @@ micro: # schema of configs/micro.yaml (ramp-micro-v1); scenarios are built from 
   meter:
     stop_line_m: 72.5 # red line across all three lanes, confirmed by the user [sketch]
     release_window_m: 12
+    vehicles_per_green: 1 # model baseline; the author reports 2 per green on site (2026-11-29), case in configs/i405_release.yaml
+    lane_order: alternate # model baseline; reported on site: the lane whose vehicle arrived first gets the green (first_come)
   detectors:
     interval_s: 30 # controllers aggregate mainline data every 30 s [Caltrans]
     loop_length_m: 1.83 # 6 ft loop: occupancy covers vehicle length + loop [assumed]
@@ -53,8 +56,11 @@ micro: # schema of configs/micro.yaml (ramp-micro-v1); scenarios are built from 
     # Gain: demo value [assumed]. Target: the critical occupancy of the IDM equilibrium for
     # these parameters and this loop (0.158), the set value of Papageorgiou et al. 1991
     # [model]. Recompute it when T, v0, s0, the vehicle length or the loop change (D022).
-    alinea: {gain_veh_per_s_per_occupancy: 1.5, target_occupancy: 0.158}
+    # queue_override: null as in D024 and earlier runs; {occupancy, step_veh_per_s} steps the
+    # rate up while the queue loop is covered, as the Caltrans plan does (D029).
+    alinea: {gain_veh_per_s_per_occupancy: 1.5, target_occupancy: 0.158, queue_override: null}
     queue_target_veh: 20 # ALINEA/Q: about 80 % of the 24.6 vehicles the storage holds at 29 ft each [assumed]
+    queue_target_share: null # null: the fixed target above (D024); a share sets the target from what the queue loops can count (D029)
     fault_hold_s: 60
     caltrans: # local traffic-responsive plan + queue override; this ramp's own plan is unpublished
       metered_lanes: 2 # Ramp Metering Development Plans 2017/2023 [Caltrans]

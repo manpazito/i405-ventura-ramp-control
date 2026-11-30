@@ -17,6 +17,7 @@ from adaptive_ramp_metering.simulation.micro import (
     build_lanes,
     export_runs,
     idm_acceleration,
+    queue_target,
     simulate,
     validate_config,
 )
@@ -118,6 +119,39 @@ def test_meter_is_a_service_ceiling_and_ddl_reference_tracks_queue(cfg):
     assert m["ddl_queue_mae_veh"] < 15
 
 
+def test_min_both_yield_rule_runs_clean_and_never_speeds_a_yielder_up(cfg):
+    base = simulate(constant(copy.deepcopy(cfg), 0.3, 0.4), "test", "none", 7)[
+        "metrics"
+    ]
+    cfg["lane_change"]["yield_rule"] = "min_both"
+    m = simulate(constant(copy.deepcopy(cfg), 0.3, 0.4), "test", "none", 7)["metrics"]
+    assert m["nonpositive_gap_events"] == 0 and m["min_gap_m"] > 0
+    assert m["requested_ramp_veh"] == base["requested_ramp_veh"]
+    assert (
+        m["exited_veh"]
+        + m["internal_veh"]
+        + m["boundary_ramp_veh"]
+        + m["boundary_mainline_veh"]
+        == m["requested_ramp_veh"] + m["requested_mainline_veh"]
+    )
+    cfg["lane_change"]["yield_rule"] = "zipper"
+    with pytest.raises(ValueError, match="yield_rule"):
+        validate_config(cfg)
+
+
+def test_two_per_green_first_come_keeps_the_commanded_rate(cfg):
+    cfg["control"]["fixed_rate_veh_per_s"] = 0.1
+    cfg["meter"].update(vehicles_per_green=2, lane_order="first_come")
+    m = simulate(constant(cfg, 0.5, 0.0, duration=600), "test", "fixed", 3)["metrics"]
+    # Pairs, but the same vehicles per hour as one per green: a queue keeps it saturated.
+    assert 0.1 * 600 - 4 <= m["meter_releases"] <= 0.1 * 600 + 2
+    assert m["exited_ramp_origin_veh"] <= m["meter_releases"]
+    assert m["nonpositive_gap_events"] == 0
+    cfg["meter"]["vehicles_per_green"] = 0
+    with pytest.raises(ValueError, match="vehicles_per_green"):
+        validate_config(cfg)
+
+
 def test_unmetered_run_has_no_commands_and_metered_run_logs_causal_trace(cfg):
     constant(cfg, 0.2, 0.3)
     assert simulate(cfg, "test", "none", 1)["commands"] == []
@@ -179,6 +213,59 @@ def test_decide_bounds_and_queue_control():
     assert decide(ctrl, "fixed", 0, None, None, 0, None, None, 0.5)["value"] == 0.2
 
 
+def test_alinea_queue_override_steps_up_while_the_queue_loop_is_covered():
+    alinea = {"gain_veh_per_s_per_occupancy": 1.0, "target_occupancy": 0.15}
+    ctrl = {
+        "interval_s": 30,
+        "min_rate_veh_per_s": 0.1,
+        "max_rate_veh_per_s": 0.5,
+        "fixed_rate_veh_per_s": 0.2,
+        "alinea": {
+            **alinea,
+            "queue_override": {"occupancy": 0.5, "step_veh_per_s": 0.05},
+        },
+        "queue_target_veh": 40,
+        "fault_hold_s": 60,
+    }
+    jam = {
+        "occupancy_fraction": 0.9,
+        "interval_end_s": 30,
+    }  # ALINEA alone goes to the minimum
+
+    def command(ctrl, queue_occupancy):
+        return decide(ctrl, "alinea", 30, 0.3, jam, 0, 0.1, 30, 0.5, queue_occupancy)
+
+    covered = command(ctrl, 0.6)
+    assert covered["reason"] == "queue_override"
+    assert covered["value"] == pytest.approx(0.35)  # one step above the applied rate
+    assert command(ctrl, 0.4)["value"] == 0.1 and command(ctrl, None)["value"] == 0.1
+    # Without the setting (D024 and earlier) a covered loop changes nothing.
+    assert command({**ctrl, "alinea": alinea}, 0.6)["value"] == 0.1
+    assert (
+        command({**ctrl, "alinea": {**alinea, "queue_override": None}}, 0.6)["value"]
+        == 0.1
+    )
+
+
+def test_queue_target_share_follows_what_the_loops_can_count():
+    site = yaml.safe_load(Path("configs/i405.yaml").read_text())["micro"]
+    assert queue_target(site) == 20  # the fixed target of D024
+    site["control"]["queue_target_share"] = 0.8
+    # 54.5 m from the queue loop to the stop line, three lanes, 7 m per vehicle.
+    assert queue_target(site) == pytest.approx(0.8 * 54.5 * 3 / 7)
+    site["vehicle"]["idm"]["s0_m"] = 3.0  # the case that broke the fixed target
+    assert queue_target(site) == pytest.approx(0.8 * 54.5 * 3 / 8)
+
+
+def test_time_in_system_is_split_by_origin(cfg):
+    both = simulate(constant(cfg, 0.2, 0.3), "test", "alinea", 1)["metrics"]
+    assert 0 < both["ramp_origin_time_veh_s"] < both["total_time_veh_s"]
+    ramp = simulate(constant(cfg, 0.2, 0.0), "test", "alinea", 1)["metrics"]
+    assert ramp["ramp_origin_time_veh_s"] == pytest.approx(ramp["total_time_veh_s"])
+    main = simulate(constant(cfg, 0.0, 0.3), "test", "none", 1)["metrics"]
+    assert main["ramp_origin_time_veh_s"] == 0
+
+
 def test_half_step_changes_results_only_moderately(cfg):
     constant(cfg, 0.2, 0.35, duration=600)
     coarse = simulate(cfg, "test", "fixed", 2)["metrics"]
@@ -199,6 +286,12 @@ def test_half_step_changes_results_only_moderately(cfg):
         (("meter", "stop_line_m"), 700),
         (("control", "fixed_rate_veh_per_s"), 0.9),
         (("control", "alinea", "target_occupancy"), 1.5),
+        (
+            ("control", "alinea", "queue_override"),
+            {"occupancy": 1.5, "step_veh_per_s": 0.1},
+        ),
+        (("control", "alinea", "queue_override"), {"occupancy": 0.5}),
+        (("control", "queue_target_share"), 0),
         (("scenarios", 0, "periods", 0, "until_s"), 1799),
         (("scenarios", 2, "detector_fault", "sensor_id"), "nowhere"),
     ],

@@ -1,0 +1,31 @@
+# Replication of the final study's baseline and of the two cases whose result counted in
+# D024 and in both model checks (D025, D028), as the mid-report planned: new seeds (11 to
+# 20) and a second observed day (Fri 2022-10-14, a held-out day of the calibration). The
+# model is that of configs/i405_final_study.yaml. The last four cases were added on
+# 2026-11-30, after the study was read and before they were run: `mainline_0.75` and
+# `exit_1.1` are the other two conditions in which a rule's reduction counted there.
+# Record: experiments/final_study.md. Run:
+#   uv run arm-study --config configs/i405_replication.yaml --output results/replication
+site: configs/i405.yaml
+model:
+  micro.lane_change.yield_rule: min_both
+  micro.meter.vehicles_per_green: 2
+  micro.meter.lane_order: first_come
+  micro.control.queue_target_share: 0.8
+  micro.control.alinea.queue_override: {occupancy: 0.5, step_veh_per_s: 0.06666667}
+seeds: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+variants: [historical]
+controllers: [none, fixed, caltrans, alinea]
+decision: {metric: congested_min, at_least: 5}
+rule_contrasts: [[alinea, caltrans], [alinea, fixed], [caltrans, fixed]]
+cases:
+  - {id: baseline} # Tue 2022-10-11, new seeds
+  - {id: demand_0.9, variant: {kind: scale, factor: 0.9}}
+  - {id: free_exit, variant: {kind: scale, factor: 1.0, free_exit: true}}
+  - {id: oct14, set: {demand.pems_file: data/interim/pems/station_5min_2022_10_14.csv}}
+  - {id: oct14_demand_0.9, set: {demand.pems_file: data/interim/pems/station_5min_2022_10_14.csv}, variant: {kind: scale, factor: 0.9}}
+  - {id: oct14_free_exit, set: {demand.pems_file: data/interim/pems/station_5min_2022_10_14.csv}, variant: {kind: scale, factor: 1.0, free_exit: true}}
+  - {id: mainline_0.75, variant: {kind: scale, factor: 1.0, mainline_factor: 0.75}}
+  - {id: exit_1.1, variant: {kind: scale, factor: 1.0, exit_factor: 1.1}}
+  - {id: oct14_mainline_0.75, set: {demand.pems_file: data/interim/pems/station_5min_2022_10_14.csv}, variant: {kind: scale, factor: 1.0, mainline_factor: 0.75}}
+  - {id: oct14_exit_1.1, set: {demand.pems_file: data/interim/pems/station_5min_2022_10_14.csv}, variant: {kind: scale, factor: 1.0, exit_factor: 1.1}}

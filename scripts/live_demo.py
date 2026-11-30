@@ -5,7 +5,7 @@
 Runs the same engine and demand as `arm-ablation` (configs/i405.yaml): one demand case,
 two metering rules side by side, one seed. Each 5-hour run takes about 30 s, and the
 two rules run in parallel. The 0.9× case is started at launch so the page opens ready.
-Simulated and uncalibrated, like every result in the deck.
+Simulated with the calibrated site configuration (D023).
 """
 
 import argparse

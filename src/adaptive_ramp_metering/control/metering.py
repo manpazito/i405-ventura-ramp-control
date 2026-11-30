@@ -74,6 +74,16 @@ def decide(
             ] + ramp_demand_veh_per_s
             if relief > value:
                 value, reason = relief, "queue_control"
+        # Second trigger (D029): the count estimate cannot see a queue longer than the
+        # loops' span, so while the queue loop is covered step up as the Caltrans plan does.
+        override = alinea.get("queue_override")
+        if (
+            override
+            and queue_occupancy is not None
+            and queue_occupancy >= override["occupancy"]
+        ):
+            value = max(value, rate) + override["step_veh_per_s"]
+            reason = "queue_override"
     return {
         "issue_time_s": time_s,
         "apply_time_s": time_s + step_s,

@@ -1,0 +1,17 @@
+# Do the rule comparisons of the rule ablation (D024) hold under the revised yield rule
+# (D028)? Three pairs of cases, the second of each with lane_change.yield_rule: min_both.
+# Record: experiments/yield_revision.md. Run:
+#   uv run arm-study --config configs/i405_yield_check.yaml --output results/yield-check
+site: configs/i405.yaml
+seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+variants: [historical]
+controllers: [none, fixed, caltrans, alinea]
+decision: {metric: congested_min, at_least: 5}
+rule_contrasts: [[alinea, caltrans], [alinea, fixed], [caltrans, fixed]]
+cases:
+  - {id: baseline}
+  - {id: yield_min_both, set: {micro.lane_change.yield_rule: min_both}}
+  - {id: demand_0.9, variant: {kind: scale, factor: 0.9}}
+  - {id: demand_0.9_yield, variant: {kind: scale, factor: 0.9}, set: {micro.lane_change.yield_rule: min_both}}
+  - {id: free_exit, variant: {kind: scale, factor: 1.0, free_exit: true}}
+  - {id: free_exit_yield, variant: {kind: scale, factor: 1.0, free_exit: true}, set: {micro.lane_change.yield_rule: min_both}}

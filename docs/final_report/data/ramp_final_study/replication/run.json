@@ -1,0 +1,17 @@
+{
+ "schema_version": "i405-driver-study-v1",
+ "origin": "simulated from observed PeMS demand; model calibrated in part",
+ "created_utc": "2026-11-30T08:14:51.743915+00:00",
+ "source_sha256": {
+  "config": "c2822d03d8cbb7acf3f647e9c857197b476cadc7be7b7a584da2f0519bcb601a",
+  "site": "eae5914c2f34b6f6803ee3f017a0fdffc4a42cddd1e7dd01598dd67fdd601b55",
+  "pems_extract": "c31657ac24e883f40d66e25c556e30d813d2e292501c8569abd6418a29efcd70",
+  "drivers.py": "96f6bbc3e7966acb3b53759cdd5eeaa12eacf0818412cf03f2da545fee61efb4",
+  "ablation.py": "910875ce31cc9a8c676b8807506ecd8174aa6622053e6f35ae9e20fcc0f5369f",
+  "micro.py": "86ec86c8d579dae8f2e9f2e666dc52442a2b1d321d35cf4b2b83d17ec23e4d36",
+  "metering.py": "dfaef3e9afd81c79f2edaa1c14294ed332f6a565c133b2ef8827d23bf880baaf"
+ },
+ "git_revision": "408405f79c7b15020f134f02c9855d29df9d3b2d",
+ "python_version": "3.14.10",
+ "runs": 400
+}

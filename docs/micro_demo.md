@@ -159,7 +159,9 @@ Residual queues are reported, not cleared. Metrics (`evaluation.csv`):
 - requested, entered and exited vehicles by origin; boundary waiting at the horizon;
 - `ramp_queue_max_veh`, `ramp_queue_end_veh`, `meter_releases`;
 - `delay_veh_s` = Σ h (1 − v/v0) over vehicle-steps inside the network;
-  `boundary_wait_veh_s`; `total_time_veh_s` includes both and internal travel;
+  `boundary_wait_veh_s`; `total_time_veh_s` includes both and internal travel, and
+  `ramp_origin_time_veh_s` is the part of it spent by vehicles that arrived at the ramp
+  (D029);
 - `min_gap_m` and `nonpositive_gap_events` (a nonzero count flags a numerical overlap;
   all shipped runs report zero); controller reason counts; `ddl_queue_mae_veh`;
   mean merge-area occupancy and speed.

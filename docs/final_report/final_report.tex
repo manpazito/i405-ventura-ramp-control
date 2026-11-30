@@ -1,0 +1,556 @@
+% CEE C181/C281 final report. Build from this folder: latexmk -pdf final_report.tex
+% Figures: uv run python scripts/final_report_figures.py (signal pathway, from data/signal_study/)
+% and scripts/mid_report_figures.py (ramp foundation). Commands for every table: README,
+% "Reproduce the final report". Team number and repository link: submission.tex.
+\documentclass[12pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath} % Times
+\usepackage{graphicx,booktabs,amsmath,tabularx,enumitem,multirow}
+\usepackage[labelfont=bf,font=small]{caption}
+\usepackage{float}
+\usepackage{cite} % IEEE numeric citations
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{fig/}{../mid_report/fig/}}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.92}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\setlist{nosep,leftmargin=1.3em}
+\renewcommand{\arraystretch}{1.08}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\input{submission}
+\newcommand{\ntests}{155} % automated tests in tests/ (uv run pytest)
+\newcommand{\vehh}{\,veh/h}
+\newcommand{\ci}[3]{$#1$ [$#2$, $#3$]} % mean [95 % interval]
+
+\begin{document}
+\begin{center}
+{\Large\bfseries Detector-Actuated Signal Control on an Isolated Intersection,\\[2pt]
+Built on an I-405 Ramp-Metering Foundation\par}
+\vspace{4pt}
+{\large Final Report \quad·\quad Final pathway: \textbf{traffic signal control}\par}
+\vspace{4pt}
+Team \teamnumber\quad·\quad Manuel A. Martinez Garcia, CEE C281\quad·\quad December 2026
+\end{center}
+
+\section{Introduction}
+
+The course project builds a shared foundation (simulation, observation, estimation and
+a closed-loop traffic management center) and then one final control pathway
+\cite{guide2026}. My foundation is a calibrated microscopic model of the I-405
+southbound on-ramp from Ventura Boulevard in Los Angeles, on which I compared the
+Caltrans metering rules with ALINEA \cite{midreport}. Its main lesson shapes this report:
+a ramp meter can only redistribute what the merge passes, and there the queue came from
+downstream, so no rule changed congestion at the observed demand. A signalized
+intersection is the opposite case: the controller owns the capacity it allocates. The
+pathway therefore asks whether detector feedback allocates that capacity better than a
+plan computed in advance.
+
+No intersection scaffold was supplied, so I built the smallest one the guide asks for
+(Figure~\ref{fig:layout}): four single-lane through approaches, two phases, stop-line
+discharge with the same car-following model as the freeway, and stop-bar presence
+detectors that report through the shared observation records.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[height=2.45in]{intersection_layout.png}\hfill
+\includegraphics[height=2.45in]{site_geometry.png}
+\caption{Left: the isolated intersection (pathway). Phase EW is NEMA 2+6 and is green
+here; phase NS is 4+8. Blue: 18~m stop-bar presence detectors. Box (stop line to far
+curb) 20~m, storage 250~m per approach. Right: the I-405 SB Ventura Blvd on-ramp of the
+foundation, with the meter line in red \cite{midreport}.}
+\label{fig:layout}
+\end{figure}
+
+\textbf{Question.} \emph{Does a fully actuated controller reduce delay per arriving
+vehicle by at least 1~s against Webster's fixed-time plan, (a) at balanced demand of
+500\vehh{} per approach, (b) when E/W demand rises 40~\% to 700\vehh{} and N/S falls to
+300\vehh{} after 20 minutes, (c) at 900\vehh{} per approach, above the capacity of the
+fixed plan, and (d) when one detector fails? Which actuated setting (passage time,
+maximum green, gap reduction) carries the answer?}
+
+\textbf{Definitions.}
+\begin{itemize}
+\item \emph{Queued vehicle:} upstream of its stop line and slower than 2~m/s, or held at
+  the boundary because the approach is full. The approach queue $Q_a(t)$ counts both.
+\item \emph{Delay:} $D=\sum_a\int\bigl[\sum_{i\in a}(1-v_i/v_0)+w_a(t)\bigr]dt$ over the
+  hour, where $w_a$ is the number held at the boundary; the measure is $D$ divided by
+  all arrivals, served or not, so residual queues count.
+\item \emph{Congested approach:} degree of saturation $X=v/c\ge 1$, with the HCM level of
+  service F above 80~s/veh \cite{ma2026,hcm2022}. \emph{Residual queue:} vehicles not
+  across the stop line at 60~min, boundary included.
+\item \emph{A difference counts} when the 95~\% $t$ interval of the differences, paired
+  over 10 seeds with identical arrivals, excludes zero and its mean is at least 1~s/veh.
+\end{itemize}
+
+\textbf{Predictions.} Eight predictions were written into the repository before the
+study ran (Appendix~\ref{app:pred}). Five of them followed a one-seed smoke run of the
+main controllers that checked the code ran; this is disclosed in the experiment record.
+The ones that carry the question: (P1)~at balanced demand actuated control does not beat
+Webster's plan; (P2)~after the shift it cuts delay by more than 5~s/veh; (P3)~at heavy
+demand every controller leaves a residual queue, and a 150~s time-of-day plan beats
+actuated control with a 40~s maximum green.
+
+\section{Sources, model and system design}\label{sec:model}
+
+\subsection{Foundation}
+The ramp model, its PeMS calibration (free-flow speed, time gap and $\delta$ from the
+fundamental diagram; acceleration from ramp vehicles served; held-out days within 3--10~\%
+of observed) and the 1,400-run comparison of four metering rules are reported in the
+mid-report \cite{midreport}. The signal pathway reuses its components: the IDM engine,
+Poisson boundary arrivals with counted boundary queues, the observation record
+(\texttt{sensor\_id}, interval, \texttt{count}, \texttt{occupancy\_fraction},
+\texttt{quality\_flag}), the command record with reason, bounds and fallback state, and
+paired-seed evaluation. Its result in one line: at observed demand no rule changed
+persistent congestion by 5~minutes; ALINEA helped only below saturation (for example
+\ci{-13.2}{-19.1}{-7.2}~min at 10~\% less demand), by moving the wait onto the street.
+Since the mid-report I revised that model and repeated the comparison (1,640 runs, twelve
+predictions written first, nine supported). The meter now releases as its posted sign
+says (two vehicles per green, the lane whose vehicle arrived first; read on site), a
+yielding freeway driver also brakes for its own leader, and ALINEA's queue target follows
+what its loops can count. The calibration step was repeated and the held-out days stay
+within 3--12~\% of observed. The conclusion stands: at observed demand no rule differs
+from no meter, on two days and two sets of seeds. ALINEA's gain with 10~\% less demand
+is smaller, \ci{-7.9}{-14.8}{-1.0}~min, and repeats on new seeds and a second day
+(\ci{-13.1}{-18.1}{-8.1}, \ci{-13.0}{-17.8}{-8.2}); its gain with a free exit and the
+fixed rate's lead at observed demand do not repeat, so I do not rely on them.
+
+\subsection{Vehicles and stop-line discharge}
+Vehicles follow the Intelligent Driver Model \cite{treiber2000}:
+\begin{equation}
+\dot v=a\Bigl[1-\Bigl(\tfrac{v}{v_0}\Bigr)^{\delta}-\Bigl(\tfrac{s^*}{s}\Bigr)^2\Bigr],\qquad
+s^*=s_0+\max\Bigl(0,\;vT+\tfrac{v\,\Delta v}{2\sqrt{ab}}\Bigr).
+\end{equation}
+On red the stop line is a standing obstacle ($s$ to the line, leader speed 0). At the
+onset of yellow each driver upstream decides once: stop if $v^2/(2d)\le 3.0$~m/s², where
+$d$ is the distance to the line, otherwise proceed. Values are in Table~\ref{tab:design}.
+
+The discharge check follows the lecture's definition \cite[slides 44--45]{ma2026}: 20
+vehicles queued at jam spacing are released at the start of green. With crossing
+headways $h_i$, the saturation headway is $h_s=\overline{h_{5..20}}$, the saturation
+flow $s=3600/h_s$ and the start-up lost time $l_1=\sum_{i=1}^{4}(h_i-h_s)$. The model
+gives $h_s=1.886$~s, $s=1{,}909$\vehh{} and $l_1=0.67$~s. The time gap $T=1.0$~s was
+chosen so that $s$ matches the lecture's base of 1,900~pc/h/ln; the freeway's calibrated
+$T=1.51$~s gives 1,500\vehh. This is matching a textbook value, not calibration. IDM has
+no start-up reaction delay, so $l_1$ is below the HCM default of 2~s.
+
+\subsection{Signal timing formulas}
+Yellow and all-red follow the kinematic form \cite[slide 37]{ma2026}, \cite{ite2020}:
+\begin{equation}
+Y=t_{pr}+\frac{v}{2a_y}=3.5\text{ s},\qquad R=\frac{W+L}{v}=2.0\text{ s},\qquad
+t_L=l_1+(Y+R)-e=4.17\text{ s},
+\end{equation}
+each rounded up to 0.5~s, with $t_{pr}=1.0$~s, $a_y=3.0$~m/s², $W=20$~m, $L=5$~m and the
+effective-green extension $e=2$~s. The fixed-time baseline is Webster's plan
+\cite[slides 53--57]{ma2026}, \cite{webster1958}, computed from the model's own
+saturation flow so that it is not artificially poor:
+\begin{equation}
+C_{\rm opt}=\frac{1.5L+5}{1-Y_c},\qquad g_i=(C-L)\,\frac{y_i}{Y_c},\qquad G_i=g_i+t_L-(Y+R),
+\end{equation}
+where $y_i$ is the flow ratio $v/s$ of phase $i$'s critical approach, $Y_c=\sum y_i$ and
+$L=\sum t_L$; $C$ is bounded to 40--150~s and $G_i\ge8$~s. For the design demand
+($Y_c=0.52$) Webster gives 36.8~s, raised to $C=40$~s with $G=14.5$~s per phase.
+The independent analytical check is the HCM control delay of a pretimed isolated lane
+group \cite[slides 64--76]{ma2026}, \cite{hcm2022}:
+\begin{equation}
+d=\frac{0.5\,C(1-g/C)^2}{1-\min(1,X)\,g/C}+900T\Bigl[(X-1)+\sqrt{(X-1)^2+\tfrac{8kIX}{cT}}\Bigr],
+\end{equation}
+with $c=s\,g/C$, $X=v/c$, $T=1$~h, $k=0.5$, $I=1$, and no initial-queue term.
+
+\subsection{Controllers, bounds, fallback and inputs}\label{sec:control}
+The controller is called every 0.5~s with the latest record of each stop-bar detector
+and nothing else: no positions, speeds or queues (the simulator's truth is used only to
+score). A state machine enforces the minimum green, the full yellow and all-red, and one
+phase at a time; every change is logged with its reason. Four controllers:
+\begin{itemize}
+\item \emph{Fixed} (baseline): Webster's plan for the design demand; reads only the clock.
+\item \emph{Time-of-day}: a Webster plan for each demand period, switched at the next
+  green \cite[slide 126]{ma2026}. It knows the schedule in advance, a strong baseline.
+\item \emph{Fully actuated} \cite[slides 85--88]{ma2026}, \cite{nchrp812}: the green rests
+  without a conflicting call; a call is latched; each actuation resets the gap timer.
+  With $t_g$ the start of green, $t_c$ the conflicting call, $t_a$ the last actuation and
+  $\tau=t-\max(t_g,t_c)$, the green ends when
+  \begin{equation}
+  t-t_g\ge G_{\min}\ \text{and a call exists and}\ \bigl[\,t-t_a\ge P\ \text{(gap-out)}\ \text{or}\ \tau\ge G_{\max}\ \text{(max-out)}\,\bigr],
+  \end{equation}
+  with $G_{\min}=8$~s, $P=2.0$~s and $G_{\max}=40$~s.
+\item \emph{Volume-density} \cite[slide 90]{ma2026}: as actuated, with $P(\tau)$ falling
+  linearly from 3.0~s to 1.0~s between $\tau=10$~s and $\tau=30$~s.
+\end{itemize}
+\textbf{Fallback.} A detector is failed when its record is flagged missing, or when it
+stays fully covered for more than 180~s with no vehicle entering it (a standing queue
+covers the zone too, but a moving one brings new fronts in). A failed detector places its
+phase on maximum recall (a constant call and extension) \cite[slide 88]{ma2026}; with every
+detector failed, the fixed plan runs. A detector that reports valid zeros (a dead loop)
+is not diagnosed, which the study tests.
+
+\begin{table}[!htb]
+\centering\footnotesize
+\caption{Source-to-design table for the signal pathway.}
+\label{tab:design}
+\begin{tabularx}{\textwidth}{@{}>{\hsize=.75\hsize}Y>{\hsize=.75\hsize}Y>{\hsize=1.5\hsize}Y@{}}
+\toprule
+Element & Value & Source and how it was set\\
+\midrule
+Car following & IDM; $a=2.5$~m/s², $b=2.0$~m/s², $s_0=2$~m, $\delta=4$ & \cite{treiber2000}; $a,b,s_0$ from the site model \cite{midreport}; $\delta$ Treiber's default\\
+Time gap $T$ & 1.0~s & matched to the base saturation flow 1,900\vehh{} \cite[slide 33]{ma2026}\\
+Approach speed $v_0$ & 13.4~m/s (30~mph) & assumed urban arterial\\
+Saturation flow, lost time & 1,909\vehh, $l_1=0.67$~s & measured by the discharge check \cite[slides 44--45]{ma2026}\\
+Yellow, all-red & 3.5~s, 2.0~s & kinematic formulas \cite[slide 37]{ma2026}, \cite{ite2020}\\
+Fixed plan & $C=40$~s, $G=14.5$~s each & Webster \cite[slides 53--57]{ma2026}, \cite{webster1958}\\
+Phases & EW = 2+6, NS = 4+8 & NEMA numbering \cite[slides 58--59]{ma2026}\\
+Min/max green, passage & 8~s / 40~s / 2.0~s & assumed within \cite{nchrp812}; passage and max green ablated\\
+Detector & 18~m stop-bar presence zone & assumed; no advance detection\\
+Fallback & max recall; fixed plan when all fail & recall \cite[slide 88]{ma2026}\\
+Geometry & 250~m storage, 20~m box, one through lane & assumed; turns and pedestrians out of scope\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Experimental design}
+Five one-hour scenarios: \emph{nominal} (500\vehh{} per approach), \emph{shift}
+(nominal for 20~min, then E/W 700 and N/S 300\vehh), \emph{heavy} (900\vehh{} per
+approach, $X=1.19$ under the fixed plan), \emph{detector missing} (E detector flagged
+missing from 10 to 50~min) and \emph{detector dead} (valid zeros over the same window).
+Eight controllers: the four above and, for the CEE~281 ablation, actuated control with one
+setting changed (passage 1.0 or 3.0~s; maximum green 25 or 60~s). Seeds 1--10 give every
+controller the same arrivals: 400 runs (run \texttt{20261130T012104\_127388Z}).
+
+\section{Results}\label{sec:results}
+
+\textbf{Verification.} Vehicle conservation held at every step of every run. Across all
+400 runs there were no steps with two phases green or yellow together, no steps with
+vehicles of both phases in the box, no red-light runs and no overlapping vehicles. The
+simulated delay of the fixed plans matches the HCM formula at stationary demand
+(Table~\ref{tab:hcm}); oversaturated cases agree within 1~s/veh, and at nominal demand the
+model has 2~s more, which may come from the re-acceleration to $v_0$ beyond the box (not
+checked). \ntests{} automated tests pass; ten deliberate breaks of the controller and
+scaffold logic each made a test fail.
+
+\begin{table}[!htb]
+\centering\footnotesize
+\caption{Simulated fixed-plan delay against the HCM formula (mean of 10 seeds).}
+\label{tab:hcm}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Case & $C$ (s) & $X$ & Simulated (s/veh) & HCM $d_1+d_2$ (s/veh)\\
+\midrule
+Nominal, fixed plan & 40 & 0.66 & 16.6 & 14.5\\
+Heavy, fixed plan & 40 & 1.19 & 371.6 & 370.7\\
+Heavy, time-of-day plan & 150 & 1.00 & 99.7 & 98.1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Required tests.} Table~\ref{tab:main} gives every test the guide requires for the
+signal pathway \cite{guide2026}: the fixed baseline under the same demand, initial state
+and horizon; nominal balanced demand; a directional shift; a detector fault; a heavy case
+with residual queues and unmet demand; total and approach delay, throughput, largest and
+residual queues, and service imbalance. Figure~\ref{fig:summary} shows the delay with its
+intervals, and Table~\ref{tab:diff} the paired differences.
+
+\begin{table}[!htb]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{All required tests, means of 10 seeds. Delay in s/veh (all arrivals; E, W, N, S
+by approach); throughput in veh/h at the stop lines; queues in vehicles (largest
+approach queue; residual at 60~min, with the part held at the boundary); imbalance is
+the difference of the two phases' delay per vehicle (s). Conflicting greens: 0 in every
+run.}
+\label{tab:main}
+\begin{tabular}{@{}llrrrrrrrrr@{}}
+\toprule
+Scenario & Controller & Delay & E & W & N & S & Throughput & Max $Q$ & Residual (boundary) & Imbalance\\
+\midrule
+\multirow{3}{*}{Nominal} & Fixed & 16.6 & 16.5 & 16.9 & 16.6 & 16.2 & 1,988 & 12 & 22 (0) & 0.6\\
+ & Time-of-day & 16.6 & 16.5 & 16.9 & 16.6 & 16.2 & 1,988 & 12 & 22 (0) & 0.6\\
+ & Actuated & 16.9 & 16.8 & 17.1 & 16.9 & 16.8 & 1,989 & 13 & 21 (0) & 0.5\\
+\midrule
+\multirow{3}{*}{Shift} & Fixed & 31.7 & 39.9 & 43.4 & 14.7 & 13.8 & 1,974 & 25 & 42 (2) & 27.5\\
+ & Time-of-day & 20.0 & 13.4 & 13.9 & 32.3 & 28.8 & 1,995 & 14 & 21 (0) & 17.2\\
+ & Actuated & 16.1 & 14.4 & 14.2 & 19.3 & 19.3 & 1,998 & 14 & 19 (0) & 5.1\\
+\midrule
+\multirow{3}{*}{Heavy} & Fixed & 371.6 & 365.3 & 383.9 & 385.9 & 346.1 & 2,852 & 209 & 735 (621) & 46.9\\
+ & Time-of-day & 99.7 & 102.1 & 111.6 & 97.7 & 84.3 & 3,430 & 73 & 157 (61) & 34.4\\
+ & Actuated & 187.2 & 186.4 & 199.9 & 194.5 & 162.5 & 3,236 & 124 & 350 (243) & 53.0\\
+\midrule
+\multirow{2}{*}{Det.\ missing} & Fixed & 16.6 & 16.5 & 16.9 & 16.6 & 16.2 & 1,988 & 12 & 22 (0) & 0.6\\
+ & Actuated & 20.1 & 16.9 & 16.8 & 23.4 & 23.2 & 1,989 & 15 & 21 (0) & 6.4\\
+\midrule
+\multirow{2}{*}{Det.\ dead} & Fixed & 16.6 & 16.5 & 16.9 & 16.6 & 16.2 & 1,988 & 12 & 22 (0) & 0.6\\
+ & Actuated & 18.1 & 25.1 & 17.5 & 14.9 & 14.7 & 1,989 & 16 & 21 (0) & 6.5\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{delay_summary.png}
+\caption{Delay per arriving vehicle by scenario and controller, mean of 10 seeds with
+95~\% intervals. The heavy scenario has its own scale.}
+\label{fig:summary}
+\end{figure}
+
+\begin{table}[!htb]
+\centering\footnotesize
+\caption{Actuated minus fixed plan, paired over 10 seeds: mean [95~\% interval]. Bold:
+counts by the decision rule.}
+\label{tab:diff}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Scenario & Delay (s/veh) & Throughput (veh/h) & Residual (veh) & Imbalance (s)\\
+\midrule
+Nominal & $+0.3$ [$-0.2$, $0.8$] & $+0.5$ [$-2.1$, $3.1$] & $-0.5$ [$-3.1$, $2.1$] & $-0.1$ [$-0.5$, $0.4$]\\
+Shift & $\mathbf{-15.6}$ [$-20.3$, $-10.9$] & $+23.7$ [$13.1$, $34.3$] & $-23.7$ [$-34.3$, $-13.1$] & $-22.4$ [$-30.6$, $-14.3$]\\
+Heavy & $\mathbf{-184.5}$ [$-190.3$, $-178.7$] & $+384.7$ [$375.9$, $393.5$] & $-384.7$ [$-393.5$, $-375.9$] & $+6.1$ [$-0.2$, $12.4$]\\
+Det.\ missing & $\mathbf{+3.5}$ [$3.0$, $4.0$] & $+0.5$ [$-2.0$, $3.0$] & $-0.5$ [$-3.0$, $2.0$] & $+5.9$ [$5.2$, $6.5$]\\
+Det.\ dead & $\mathbf{+1.5}$ [$0.6$, $2.3$] & $+0.3$ [$-2.3$, $2.9$] & $-0.3$ [$-2.9$, $2.3$] & $+5.9$ [$4.4$, $7.4$]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Nominal (P1 supported).} Actuated control does not differ from Webster's plan
+(\ci{+0.3}{-0.2}{0.8}~s/veh); it runs a longer mean cycle (55~s against 40~s) for no gain.
+
+\textbf{Changed demand (P2 supported; part contradicted).} After the shift the fixed plan
+gives E/W the same 14.5~s, E/W reaches $X\approx0.93$ and its delay doubles
+(Figure~\ref{fig:shift}). Actuated control cuts delay by 15.6~s/veh, raises throughput by
+24\vehh{} and reduces service imbalance from 27.5 to 5.1~s. It also beats the time-of-day
+plan by \ci{3.9}{0.7}{7.0}~s/veh, against my prediction that it would come within 2~s: the
+time-of-day plan gives N/S only the 8~s minimum after the shift, and N/S pays 32~s/veh.
+Volume-density does the same as actuated (\ci{+0.2}{-0.1}{0.6}).
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{shift_timeline.png}
+\caption{Shift scenario, seed 1. (a, b) Indications of each phase from 30 to 35~min under
+the fixed plan and actuated control. (c) Queued vehicles by phase over the hour (1~min
+moving mean), with the time-of-day plan.}
+\label{fig:shift}
+\end{figure}
+
+\textbf{Heavy demand (P3 supported).} Every controller ends the hour with a residual queue
+and vehicles held at the boundary: fixed 735 (621 at the boundary), actuated 350 (243),
+time-of-day 157 (61). Actuated control halves the fixed plan's delay, but 98~\% of its
+greens end by max-out, so its cycle is 92~s and it passes 3,236\vehh, against 3,430 for
+the 150~s time-of-day plan (Appendix Figure~\ref{fig:heavy}).
+
+\textbf{Detector faults.} With the E detector missing, the fault is diagnosed at once and
+E/W goes on maximum recall: E/W delay is unchanged (16.9~s) but N/S rises from 16.9 to
+23.3~s, so actuated control loses \ci{3.5}{3.0}{4.0}~s/veh against the fixed plan, which
+ignores detectors. With the detector dead, nothing is diagnosed (no command in fallback):
+the E approach's delay rises from 16.8 to 25.1~s, and W's actuations still bring the
+phase back.
+
+\textbf{CEE 281 ablation.} Figure~\ref{fig:ablation} changes one actuated setting at a
+time. A 1.0~s passage time reduces delay at nominal (\ci{-1.6}{-2.1}{-1.2}) and after the
+shift; 3.0~s increases it (\ci{+1.8}{1.4}{2.2}). In heavy demand the passage time hardly
+matters, but the maximum green does: 60~s gives \ci{-73.9}{-80.7}{-67.2}~s/veh and 25~s
+gives \ci{+13.0}{11.5}{14.5}. With a missing detector the same 60~s costs
+\ci{+3.2}{2.9}{3.6} and 25~s saves \ci{-2.9}{-3.4}{-2.5}. Of eight predictions, six were
+supported and two in part (Appendix~\ref{app:pred}).
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth]{ablation.png}
+\caption{CEE 281 ablation: change in delay per vehicle against the actuated design
+(passage 2.0~s, maximum green 40~s), paired over 10 seeds, mean and 95~\% interval.
+Filled markers count by the decision rule. Note the different scales.}
+\label{fig:ablation}
+\end{figure}
+
+\section{Discussion and limitations}\label{sec:discussion}
+
+\textbf{Mechanism.} A pretimed plan has constant capacity per phase, $c=s\,g/C$. When
+demand moves, one phase runs near $X=1$ and its delay grows quickly (the $d_2$ term),
+while the other wastes green. Actuated control moves green to where vehicles are, which
+is why it pays only when demand departs from the design: at nominal the plan already
+fits. Below capacity, greens end by gap-out, so the passage time sets how much green is
+spent on sparse late arrivals; a short passage time works here because the 18~m
+stop-bar zone stays covered while a queue discharges. At capacity the zone never clears,
+greens end at the maximum, and the cycle is fixed by $G_{\max}$; each cycle loses
+$2\,t_L$ to start-up and clearance, so a longer cycle passes more vehicles per hour. That
+is why the long time-of-day plan beats actuated control in heavy demand, and why
+$G_{\max}$ is the only setting that matters there.
+
+\textbf{Failure case.} The design fails in two ways. In heavy demand the 40~s maximum
+green is too short: residual queue 350 vehicles against 157 for a 150~s plan. Revision:
+scale the maximum green with demand, or switch to long time-of-day maximum greens. A dead
+detector is not detected because valid zeros look like an empty road: the E approach
+loses 8~s/veh while the controller logs a nominal state. Revision: a no-actuation alarm
+when a detector reports nothing for several minutes while its partner in the same phase
+is busy. The missing-detector fallback works but its cost grows with $G_{\max}$, so the
+two revisions pull in opposite directions; a lower maximum green for a phase on recall
+would decouple them.
+
+\textbf{Bounded claim.} On this synthetic, uncalibrated two-phase intersection, fully
+actuated control with stop-bar presence detection halves delay against a Webster plan
+when demand shifts by 40~\% between streets, ties at balanced demand, and is beaten by a
+long fixed cycle when demand exceeds capacity. Fixed plans are immune to detector faults;
+actuated control loses 1.5--3.5~s/veh with one faulty detector. These are model
+comparisons, not field results.
+
+\textbf{Limitations.} One through lane per approach, no turns, pedestrians or lane
+changes; one approach speed; no start-up reaction delay (start-up lost time 0.67~s
+against the HCM 2~s), so absolute delays are low; presence detection at the stop bar
+only; demand synthetic and one hour starting empty; the scaffold is self-built, and its
+acceptance in place of the supplied one is not confirmed. No safety benefit is claimed:
+the box and red-run counts are numerical checks of the intergreen, not surrogate safety
+measures. The original texts of \cite{webster1958,hcm2022,nchrp812,ite2020} are cited for
+provenance; every formula was implemented and checked as given in \cite{ma2026}.
+
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1pt}
+\small
+\bibitem{guide2026}
+J.~Ma, ``CEE 181 and 281 design project guide,'' Dept. Civil Environ. Eng., Univ.
+California, Los Angeles, CA, USA, Fall 2026, unpublished course material.
+
+\bibitem{ma2026}
+J.~Ma, ``CEE 181/281 Traffic operations and control, Lecture 06: Traffic signal
+control,'' Dept. Civil Environ. Eng., Univ. California, Los Angeles, CA, USA, Fall 2026,
+unpublished course material.
+
+\bibitem{midreport}
+M.~A.~Martinez Garcia, ``Ramp metering at the I-405 southbound Ventura Boulevard
+on-ramp: The rules in use against a calibrated ALINEA,'' CEE C281 mid-report, Univ.
+California, Los Angeles, CA, USA, Nov. 2026. [Online]. Available: \url{\repourl}
+
+\bibitem{treiber2000}
+M.~Treiber, A.~Hennecke, and D.~Helbing, ``Congested traffic states in empirical
+observations and microscopic simulations,'' \emph{Phys. Rev.~E}, vol.~62, no.~2,
+pp.~1805--1824, Aug. 2000, doi: 10.1103/PhysRevE.62.1805.
+
+\bibitem{webster1958}
+F.~V.~Webster, ``Traffic signal settings,'' Road Research Laboratory, London, U.K.,
+Road Research Tech. Paper no.~39, 1958.
+
+\bibitem{hcm2022}
+Transportation Research Board, \emph{Highway Capacity Manual: A Guide for Multimodal
+Mobility Analysis}, 7th~ed. Washington, DC, USA: National Academies Press, 2022.
+
+\bibitem{nchrp812}
+T.~Urbanik \emph{et al.}, ``Signal timing manual,'' 2nd~ed., National Cooperative
+Highway Research Program, Washington, DC, USA, NCHRP Rep.~812, 2015.
+
+\bibitem{ite2020}
+Institute of Transportation Engineers, \emph{Guidelines for Determining Traffic Signal
+Change and Clearance Intervals}. Washington, DC, USA: ITE, 2020.
+
+\bibitem{papageorgiou1991}
+M.~Papageorgiou, H.~Hadj-Salem, and J.-M.~Blosseville, ``ALINEA: A local feedback
+control law for on-ramp metering,'' \emph{Transp. Res. Rec.}, no.~1320, pp.~59--64,
+1991.
+
+\bibitem{pems}
+California Department of Transportation, ``Performance Measurement System (PeMS),
+Station 5-Minute data, District~7, October 2022.'' Accessed: Nov. 2026. [Online].
+Available: \url{https://pems.dot.ca.gov}
+\end{thebibliography}
+
+\appendix
+\sloppy
+\section{Contribution statement}
+
+I am the only member of team~\teamnumber{} (my partner left the course before the
+mid-report) and am responsible for every component: the question and definitions, the
+ramp site and PeMS pipeline, both simulators, the metering rules and signal controllers,
+the experiments, the demonstration and this report. Table~\ref{tab:contrib} lists the
+signal-pathway components; the foundation's are in the mid-report \cite{midreport}.
+Paths without a folder are under \nolinkurl{src/adaptive_ramp_metering/}.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Components of the signal pathway, owner, code and tests.}
+\label{tab:contrib}
+\begin{tabularx}{\textwidth}{@{}>{\hsize=.95\hsize}Y>{\hsize=.55\hsize}Y>{\hsize=1.35\hsize}Y>{\hsize=1.15\hsize}Y@{}}
+\toprule
+Component & Student & Code and configuration & Tests (\nolinkurl{tests/})\\
+\midrule
+Intersection scaffold, detectors, checks & Martinez Garcia & \nolinkurl{simulation/intersection.py}, \nolinkurl{configs/intersection.yaml} & \nolinkurl{test_signal.py}\\
+Controllers, Webster, HCM delay, intergreen & Martinez Garcia & \nolinkurl{control/signal.py} & \nolinkurl{test_signal.py}\\
+Study, paired differences, figures & Martinez Garcia & \texttt{uv run arm-signal}, \nolinkurl{scripts/final_report_figures.py} & \nolinkurl{test_signal.py}, \nolinkurl{test_final_deliverables.py}\\
+Demonstration & Martinez Garcia & \nolinkurl{scripts/signal_demo.py} & \nolinkurl{test_final_deliverables.py}\\
+Ramp foundation (all parts) & Martinez Garcia & see \cite{midreport} & see \cite{midreport}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Code and reproducibility}
+
+Repository: \url{\repourl}. The README gives one command per table and figure.
+From the repository root, with \texttt{uv} installed:
+\begin{itemize}
+\item \texttt{uv sync -{}-locked} and \texttt{uv run pytest} (\ntests{} tests).
+\item \texttt{uv run arm-signal -{}-analytic}: discharge check, Webster plans and HCM delay
+  before any simulation (Table~\ref{tab:hcm}, HCM column).
+\item \texttt{uv run arm-signal}: the 400-run study (about 4~min on 12 cores); writes
+  \nolinkurl{evaluation.csv} (Tables~\ref{tab:hcm}--\ref{tab:main}), \nolinkurl{differences.csv}
+  (Table~\ref{tab:diff}), run metadata and traces. The tables of this report are copied in
+  \nolinkurl{docs/final_report/data/signal_study/}.
+\item \texttt{uv run python} \nolinkurl{scripts/final_report_figures.py}: Figures~1 (left), 2--5.
+\item \texttt{uv run python} \nolinkurl{scripts/signal_demo.py}: the interactive demonstration,
+  \nolinkurl{docs/final_presentation/signal_demo.html}.
+\item \texttt{cd} \nolinkurl{docs/final_report} and \texttt{latexmk -pdf} \nolinkurl{final_report.tex}: this report.
+\end{itemize}
+The study record with its predictions, results and contradicted predictions is
+\nolinkurl{experiments/signal_control.md}; the decision record is D026 in
+\nolinkurl{docs/decisions.md}. The revised ramp model, its repeated calibration and
+the repeated comparison are in \nolinkurl{experiments/final_study.md} (D029; run with
+\nolinkurl{scripts/run_final_study.sh}), with the two checks that preceded it in
+\nolinkurl{experiments/release_check.md} and \nolinkurl{experiments/yield_revision.md}.
+
+\section{AI use and verification}
+
+I chose the project, the site, the question and the signal pathway, and drew the ramp
+sketch. I used an AI coding assistant, Claude (Claude Code, Anthropic), for most of the
+implementation: from my requests it wrote the intersection scaffold, the controllers, the
+tests, the figures, the demonstration and the slides, and drafted the experiment record
+and this report. I checked every signal formula against Lecture~06 \cite{ma2026}, checked
+the results against the HCM formula and the run outputs, and accepted the predictions
+before the study ran. The disclosure that five predictions followed a one-seed smoke run
+is in the experiment record. The original references
+\cite{webster1958,hcm2022,nchrp812,ite2020} are cited from the lecture and were not read
+in full.
+
+\section{Additional results}\label{app:pred}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Predictions written before the run and their outcome (delay in s/veh).}
+\label{tab:pred}
+\begin{tabularx}{\textwidth}{@{}l>{\hsize=1.2\hsize}Yl>{\hsize=.8\hsize}Y@{}}
+\toprule
+\# & Prediction & Outcome & Evidence\\
+\midrule
+1 & Nominal: actuated does not beat fixed & Supported & $+0.3$ [$-0.2$, $0.8$]\\
+2 & Shift: actuated and volume-density beat fixed by $>5$; within 2 of time-of-day & In part & $-15.6$, $-15.4$; actuated beats time-of-day by $3.9$ [$0.7$, $7.0$]\\
+3 & Heavy: all leave residual queues; time-of-day $<$ actuated $<$ fixed & Supported & 99.7 $<$ 187.2 $<$ 371.6\\
+4 & Missing detector: actuated $+\ge1$ vs its nominal, N/S pays; fixed unchanged & Supported & 20.1 vs 16.9; N/S 23.3 vs 16.9\\
+5 & Dead detector: E delay rises; no fallback logged & Supported & E 25.1 vs 16.8\\
+6 & Passage 1.0~s helps and 3.0~s hurts at nominal; no effect in heavy & In part & $-1.6$, $+1.8$; heavy 1.0~s: $-2.1$ [$-4.0$, $-0.2$]\\
+7 & Heavy: max green 60~s helps, 25~s hurts; neither matters at nominal & Supported & $-73.9$, $+13.0$; nominal $-0.8$, $+0.2$\\
+8 & Volume-density equals actuated at nominal and shift & Supported & $+0.3$, $+0.2$, intervals include 0\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{heavy_timeline.png}
+\caption{Heavy scenario, seed 1. (a, b) Indications from 45 to 50~min: the fixed plan's
+14.5~s greens and actuated control maxing out at 40~s. (c) Queued vehicles by phase,
+growing all hour under both, and bounded under the 150~s time-of-day plan.}
+\label{fig:heavy}
+\end{figure}
+
+\end{document}

@@ -14,7 +14,7 @@ site:
 course:
   final_pathway: traffic_signal_control # alternative: cav_control; required by the course guide
   pathway_confirmed: false # its form for an individual project is unconfirmed (D020)
-  signal_scaffold_status: not_obtained
+  signal_scaffold_status: none_supplied_project_built # D026, configs/intersection.yaml
 ownership: individual # manpazito owns every component since 2026-11-18 (D020); forecasting is out of scope
 data:
   acquisition_status: pems_october_2022_screened # see configs/pems.yaml, data/README.md

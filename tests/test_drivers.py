@@ -229,14 +229,36 @@ def test_a_case_can_set_a_value_or_replace_the_demand_and_rules_are_paired(
     assert len(rule) == 5 * len(drivers.METRICS)
 
 
-def test_rule_ablation_file_changes_one_thing_per_case():
-    study = yaml.safe_load(Path("configs/i405_ablation.yaml").read_text())
-    site = yaml.safe_load(Path(study["site"]).read_text())
+def test_a_study_model_is_shared_by_every_case(study):
+    study["model"] = {"micro.lane_change.yield_rule": "min_both"}
+    site = drivers._site(study)
+    assert site["micro"]["lane_change"]["yield_rule"] == "min_both"
+    case = {"id": "back", "set": {"micro.lane_change.yield_rule": "nearest"}}
+    assert drivers._case_config(site, case)["micro"]["lane_change"]["yield_rule"] == (
+        "nearest"
+    )
+    assert (
+        site["micro"]["lane_change"]["yield_rule"] == "min_both"
+    )  # the case is a copy
+    study["model"] = {"micro.lane_change.yeild_rule": "min_both"}
+    with pytest.raises(ValueError, match="study model"):
+        drivers._site(study)
+
+
+@pytest.mark.parametrize(
+    "path", ["configs/i405_ablation.yaml", "configs/i405_final_study.yaml"]
+)
+def test_rule_ablation_file_changes_one_thing_per_case(path):
+    study = yaml.safe_load(Path(path).read_text())
+    site = drivers._site(study)
     cases = study["cases"]
     ids = [case["id"] for case in cases]
     assert len(ids) == len(set(ids)) and cases[0] == {"id": "baseline"}
     for case in cases[1:]:
-        changes = len(case.get("set", {})) + ("variant" in case) + ("spread" in case)
+        # Settings that only mean something together count as one change when the case
+        # says what that change is (`one_change`).
+        settings = 1 if "one_change" in case else len(case.get("set", {}))
+        changes = settings + ("variant" in case) + ("spread" in case)
         assert changes == 1, case["id"]
         changed = drivers._case_config(site, case)  # a mistyped path raises here
         assert changed != drivers._case_config(site, cases[0]), case["id"]

@@ -151,6 +151,13 @@ hourly flows.
 - The first value tried, 2.0, was the one in the configuration before; the probe above
   was seen before the rule was written, on a calibration day.
 
+Repeated on 2026-11-29 with the revised yield rule (D028, [record](yield_revision.md)):
+`a` = 2.5 selected again, and the held-out criteria still met. Repeated once more the
+same day with the revised yield rule and the release posted at the meter together, the
+model of the final study (D029, [record](final_study.md)): `a` = 2.5 again, held-out
+days within 2.9 % (vehicles), 5.1 % (ramp vehicles) and 11.8 % (congested minutes), GEH
+at most 1.3.
+
 ## The calibrated baseline
 
 | Parameter | Value | How it was set |

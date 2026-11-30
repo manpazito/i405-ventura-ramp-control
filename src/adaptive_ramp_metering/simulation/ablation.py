@@ -141,11 +141,13 @@ def build_config(cfg: dict, profile: pd.DataFrame) -> dict:
     observed merge-lane flow (flow-matched; see the design record). It is exogenous,
     so it is computed from the historical flows and never rescaled. A variant may scale
     each origin on its own (`ramp_factor`, `mainline_factor`) and take its through
-    traffic from the observed shoulder lane (`mainline: shoulder_lane`).
+    traffic from the observed shoulder lane (`mainline: shoulder_lane`), and scale the
+    exit's allowance by `exit_factor` (D029).
     """
     out = copy.deepcopy(cfg["micro"])
     duration, step = out["duration_s"], cfg["demand"]["resolution_s"]
     congested = profile["station_speed_mps"] < cfg["demand"]["congested_below_mps"]
+    # The observed boundary, kept on the profile for the input figures.
     profile["exit_speed_mps"] = [
         discharge_speed(q, out) if jam else None
         for q, jam in zip(profile["merge_lane_veh_per_s"], congested)
@@ -158,6 +160,13 @@ def build_config(cfg: dict, profile: pd.DataFrame) -> dict:
     for variant in cfg["ablation"]["variants"]:
         periods = []
         through = _through(variant)
+        factor = variant.get("exit_factor", 1)
+        if not factor > 0:
+            raise ValueError(f"{variant['id']}: exit_factor must be positive")
+        exit_speed = [
+            discharge_speed(q * factor, out) if jam else None
+            for q, jam in zip(profile["merge_lane_veh_per_s"], congested)
+        ]
         for start in range(0, duration, step):
             row = profile.iloc[start // 300]
             m = multiplier(variant, start + step / 2, duration)
@@ -172,8 +181,9 @@ def build_config(cfg: dict, profile: pd.DataFrame) -> dict:
                     row[through] * m * variant.get("mainline_factor", 1)
                 ),
             }
-            if pd.notna(row["exit_speed_mps"]) and not variant.get("free_exit"):
-                period["exit_speed_mps"] = float(row["exit_speed_mps"])
+            speed = exit_speed[start // 300]
+            if speed is not None and not variant.get("free_exit"):
+                period["exit_speed_mps"] = float(speed)
             periods.append(period)
         scenario = {
             "id": variant["id"],
@@ -229,7 +239,9 @@ def analytic_table(cfg: dict, profile: pd.DataFrame) -> pd.DataFrame:
         main = profile[_through(variant)].to_numpy() * m
         main = main * variant.get("mainline_factor", 1)
         service = np.where(
-            restricted & (not variant.get("free_exit")), allowance, capacity
+            restricted & (not variant.get("free_exit")),
+            np.minimum(capacity, allowance * variant.get("exit_factor", 1)),
+            capacity,
         )
         unserved = held = active = 0.0
         spill = None
@@ -535,7 +547,9 @@ def report(output: Path) -> pd.DataFrame:
     scales = {
         v["id"]: v["factor"]
         for v in cfg["ablation"]["variants"]
-        if v["kind"] == "scale" and not v.get("free_exit") and not MIX_KEYS & v.keys()
+        if v["kind"] == "scale"
+        and not v.get("free_exit")
+        and not (MIX_KEYS | {"exit_factor"}) & v.keys()
     }
     rule = cfg["ablation"]["congestion"]
     if scales:  # a mix study has no multiplier to sweep

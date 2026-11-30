@@ -27,6 +27,7 @@ arm-micro = "adaptive_ramp_metering.simulation.micro:main"
 arm-ablation = "adaptive_ramp_metering.simulation.ablation:main"
 arm-drivers = "adaptive_ramp_metering.simulation.drivers:main"
 arm-study = "adaptive_ramp_metering.simulation.drivers:main"
+arm-signal = "adaptive_ramp_metering.simulation.intersection:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
