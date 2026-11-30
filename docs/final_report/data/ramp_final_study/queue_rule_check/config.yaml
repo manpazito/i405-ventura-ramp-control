@@ -1,0 +1,164 @@
+study:
+  site: configs/i405.yaml
+  model:
+    micro.lane_change.yield_rule: min_both
+    micro.meter.vehicles_per_green: 2
+    micro.meter.lane_order: first_come
+    micro.control.queue_target_share: 0.8
+    micro.control.alinea.queue_override: &id003
+      occupancy: 0.5
+      step_veh_per_s: 0.06666667
+  seeds: &id002
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  - 9
+  - 10
+  variants:
+  - historical
+  controllers:
+  - none
+  - alinea
+  decision:
+    metric: congested_min
+    at_least: 5
+  contrasts:
+  - - demand_0.9_lecture
+    - demand_0.9
+  - - s0_high_lecture
+    - s0_high
+  cases:
+  - id: baseline
+  - id: lecture_rule
+    one_change: the queue rule of Lecture 05B (no count rule; the covered loop sets
+      the maximum rate at once)
+    set: &id001
+      micro.control.queue_target_share: 100
+      micro.control.alinea.queue_override:
+        occupancy: 0.5
+        step_veh_per_s: 0.5
+  - id: demand_0.9
+    variant:
+      kind: scale
+      factor: 0.9
+  - id: demand_0.9_lecture
+    one_change: the queue rule of Lecture 05B (no count rule; the covered loop sets
+      the maximum rate at once)
+    set: *id001
+    variant:
+      kind: scale
+      factor: 0.9
+  - id: s0_high
+    set:
+      micro.vehicle.idm.s0_m: 3.0
+  - id: s0_high_lecture
+    set:
+      micro.vehicle.idm.s0_m: 3.0
+      micro.control.queue_target_share: 100
+      micro.control.alinea.queue_override:
+        occupancy: 0.5
+        step_veh_per_s: 0.5
+site:
+  micro:
+    schema_version: ramp-micro-v1
+    duration_s: 18000
+    step_s: 0.5
+    snapshot_interval_s: 30
+    seeds: *id002
+    vehicle:
+      length_m: 5.0
+      idm:
+        a_mps2: 2.5
+        b_mps2: 2.0
+        time_gap_s: 1.51
+        s0_m: 2.0
+        delta: 20
+    lane_change:
+      zone_m: 70
+      b_safe_mps2: 4.0
+      yield_rule: min_both
+    ramp:
+      sections:
+      - id: approach
+        lanes: 3
+        length_m: 95
+        desired_speed_mps: 11
+      - id: loop
+        lanes: 3
+        length_m: 48
+        desired_speed_mps: 7
+      - id: return_leg
+        lanes: 2
+        length_m: 30
+        desired_speed_mps: 12
+      - id: acceleration
+        lanes: 1
+        length_m: 85
+        desired_speed_mps: 29.1
+    mainline:
+      upstream_length_m: 298
+      downstream_length_m: 235
+      desired_speed_mps: 29.1
+    meter:
+      stop_line_m: 72.5
+      release_window_m: 12
+      vehicles_per_green: 2
+      lane_order: first_come
+    detectors:
+      interval_s: 30
+      loop_length_m: 1.83
+      ramp_entry_m: 18
+      meter_passage_m: 76
+      merge_area_m: -30
+      mainline_upstream_m: -125
+    control:
+      interval_s: 30
+      min_rate_veh_per_s: 0.13333333
+      max_rate_veh_per_s: 0.5
+      fixed_rate_veh_per_s: 0.26666667
+      alinea:
+        gain_veh_per_s_per_occupancy: 1.5
+        target_occupancy: 0.158
+        queue_override: *id003
+      queue_target_veh: 20
+      queue_target_share: 0.8
+      fault_hold_s: 60
+      caltrans:
+        metered_lanes: 2
+        levels: 15
+        occupancy:
+        - 0.05
+        - 0.2
+        rate_veh_per_h_per_lane:
+        - 900
+        - 240
+        queue_occupancy: 0.5
+        queue_step_veh_per_h_per_lane: 120
+  demand:
+    pems_file: data/interim/pems/station_5min_2022_10_11.csv
+    ramp_station: 716744
+    mainline_station: 717816
+    mainline_lanes: 5
+    start: 05:00
+    end: '10:00'
+    resolution_s: 60
+    congested_below_mps: 20.0
+  ablation:
+    controllers:
+    - none
+    - fixed
+    - caltrans
+    - alinea
+    congestion:
+      speed_below_mps: 20.0
+      occupancy_above: 0.158
+      min_intervals: 10
+    variants:
+    - id: historical
+      kind: scale
+      factor: 1.0

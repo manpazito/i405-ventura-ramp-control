@@ -1,0 +1,31 @@
+# Does the final study's answer depend on the form of ALINEA's queue rule? The rule of
+# the final study (a count rule after ALINEA/Q, whose source is unread, and a stepped
+# override) against the rule as Lecture 05B states it (slides 22, 23, 25): meter while
+# the queue is below n_max, discontinue metering when it threatens to spill over. Here
+# n >= n_max is "the queue loop is covered for half of an interval", and discontinuing
+# is one step to the maximum rate. The model is that of configs/i405_final_study.yaml.
+# Record: experiments/queue_rule_check.md. Run:
+#   uv run arm-study --config configs/i405_queue_rule_check.yaml --output results/queue-rule-check
+site: configs/i405.yaml
+model:
+  micro.lane_change.yield_rule: min_both
+  micro.meter.vehicles_per_green: 2
+  micro.meter.lane_order: first_come
+  micro.control.queue_target_share: 0.8
+  micro.control.alinea.queue_override: {occupancy: 0.5, step_veh_per_s: 0.06666667}
+seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+variants: [historical]
+controllers: [none, alinea]
+decision: {metric: congested_min, at_least: 5}
+contrasts: [[demand_0.9_lecture, demand_0.9], [s0_high_lecture, s0_high]]
+cases:
+  - {id: baseline}
+  - &lecture
+    id: lecture_rule
+    one_change: the queue rule of Lecture 05B (no count rule; the covered loop sets the maximum rate at once)
+    set: {micro.control.queue_target_share: 100, micro.control.alinea.queue_override: {occupancy: 0.5, step_veh_per_s: 0.5}}
+  - {id: demand_0.9, variant: {kind: scale, factor: 0.9}}
+  - {<<: *lecture, id: demand_0.9_lecture, variant: {kind: scale, factor: 0.9}}
+  - {id: s0_high, set: {micro.vehicle.idm.s0_m: 3.0}}
+  - id: s0_high_lecture
+    set: {micro.vehicle.idm.s0_m: 3.0, micro.control.queue_target_share: 100, micro.control.alinea.queue_override: {occupancy: 0.5, step_veh_per_s: 0.5}}

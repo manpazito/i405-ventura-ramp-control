@@ -199,6 +199,17 @@ $$
 
 bounded to $[r_{\min},r_{\max}]$. In D024 and earlier runs $w^*$ is a fixed 20 vehicles.
 
+**What the course source says (Lecture 05B, read again on 2026-11-30 from the file the
+author supplied).** The lecture has no queue-control formula. Its rule is a switch:
+"If the on-ramp queue threatens to spill over to the secondary network (number of
+waiting vehicles n ≥ n_max), discontinue ramp metering" (slide 22); "as long as
+0 < n < n_max, the ramp metering is active" (slide 23); "ramp metering is generally
+deactivated in oversaturated situations" (slide 25). ALINEA's law on slide 26,
+r(k) = r(k−1) + K_R [ô − o_out(k)], is the one above. The second trigger below is the
+lecture's switch in a stepped form; the count rule above is the part whose source is
+unread. Whether the results depend on it is tested in the
+[queue-rule check](../../experiments/queue_rule_check.md).
+
 **What the loops can count.** $\hat w_t$ cannot exceed the vehicles that fit between
 the queue loop and the stop line:
 

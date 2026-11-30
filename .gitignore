@@ -49,3 +49,5 @@ htmlcov/
 /docs/final_report/*.fls
 /docs/final_report/*.fdb_latexmk
 *.synctex.gz
+# Course material (lecture slides, the project guide): read here, not ours to publish.
+/docs/*.pdf

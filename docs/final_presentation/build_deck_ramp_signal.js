@@ -197,7 +197,7 @@ const rows = [
   ["No meter", "—", "ramp flows freely", "—"],
   ["Fixed rate", "clock", "960 veh/h (8 veh/min/lane)", "none"],
   ["Caltrans local traffic-responsive", "mainline station occupancy", "15-level plan: 900 → 240 veh/h/lane over 5–20 % occupancy", "queue override: +120 veh/h/lane per update while queue loop ≥ 50 % covered"],
-  ["ALINEA (Papageorgiou 1991)", "merge-loop occupancy", "rₜ = rₜ₋₁ + K_R (ô − oₜ), ô = o_c = 15.8 %, K_R = 54 veh/h per point", "queue rule (ALINEA/Q, n* = 20); detector silent → hold 60 s, then fixed rate"],
+  ["ALINEA (Papageorgiou 1991)", "merge-loop occupancy", "rₜ = rₜ₋₁ + K_R (ô − oₜ), ô = o_c = 15.8 %, K_R = 54 veh/h per point", "queue rule (after ALINEA/Q, n* = 20); detector silent → hold 60 s, then fixed rate"],
 ];
 s.addTable(rows, {
   x: 0.6, y: 3.45, w: 12.15, colW: [2.35, 2.2, 3.9, 3.7],
@@ -206,7 +206,7 @@ s.addTable(rows, {
   fill: { color: C.background1 }, rowH: [0.4, 0.38, 0.38, 0.75, 0.75],
 });
 txt(s, "Bounds 240–900 veh/h per lane, 2 metered lanes (Caltrans RMDM). Rules see loop data only, never simulator truth. Plan values for this ramp are unpublished. On site the meter releases 2 cars per green, first come first served between lanes; the model releases 1 and alternates. Checked in Appendix E: the conclusions hold.", { x: 0.6, y: 6.3, w: 12.15, h: 0.6, fontSize: 12, color: C.accent5 });
-s.addNotes("~40 s. Every 30 s the controller observes loop data, estimates the ramp queue from two loop counts, decides, clips to the Caltrans bounds, releases, and logs why. Baselines: no meter and a fixed rate. The Caltrans plan maps upstream occupancy to 15 rate levels, with a queue override. ALINEA integrates the occupancy error at the merge and has a queue rule. If its detector goes silent it holds for 60 s, then falls back to the fixed rate. Controllers see loop data only. On site the meter releases two cars per green, first come first served; I added that, and the conclusions hold (Appendix E).");
+s.addNotes("~40 s. Every 30 s the controller observes loop data, estimates the ramp queue from two loop counts, decides, clips to the Caltrans bounds, releases, and logs why. Baselines: no meter and a fixed rate. The Caltrans plan maps upstream occupancy to 15 rate levels, with a queue override. ALINEA integrates the occupancy error at the merge and has a queue rule. If its detector goes silent it holds for 60 s, then falls back to the fixed rate. Controllers see loop data only. On site the meter releases two cars per green, first come first served; I added that, and the conclusions hold (Appendix E). If asked about the queue rule: it is the lecture's rule, stop metering when the queue reaches the ramp entrance (Lecture 05B, slide 22), plus a count rule after descriptions of ALINEA/Q, whose paper I could not obtain; with the lecture's rule alone the results are the same (120-run check).");
 
 // ---------- 6. Calibration ----------
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Part 1 · Ramp metering" });
@@ -610,10 +610,10 @@ txt(s, [
 txt(s, bullets([
   "Treiber, Hennecke, Helbing (2000), Phys. Rev. E 62: Intelligent Driver Model",
   "Kesting, Treiber, Helbing (2007), TRR 1999: MOBIL",
-  "Papageorgiou, Hadj-Salem, Blosseville (1991), TRR 1320: ALINEA; Smaragdis, Papageorgiou (2003), TRR 1856: ALINEA/Q",
+  "Papageorgiou, Hadj-Salem, Blosseville (1991), TRR 1320: ALINEA; Smaragdis, Papageorgiou (2003), TRR 1856: ALINEA/Q (cited, not obtained)",
   "Caltrans Traffic Operations Manual ch. 215 (2025); Ramp Metering Design Manual (2022)",
   "Dowling et al. (2004), FHWA Traffic Analysis Toolbox III; Chen, Skabardonis, Varaiya (2004), TRR 1867",
-  "J. Ma, CEE 181/281 Lecture 06: Traffic Signal Control (Webster, HCM delay, actuated control)",
+  "J. Ma, CEE 181/281 Lectures 05B (ramp metering, ALINEA, spillover rule) and 06 (Webster, HCM delay, actuated control)",
   "Webster (1958), Road Research Technical Paper 39; TRB Highway Capacity Manual, 7th ed. (2022)",
   "Urbanik et al. (2015), NCHRP Report 812: Signal Timing Manual, 2nd ed.; ITE (2020): change and clearance intervals",
   "Caltrans PeMS, District 7, October 2022",

@@ -36,6 +36,7 @@ intervals, figures, the configuration and file hashes.
 | Yield rule revised, calibration repeated; site meter release | [yield_revision.md](experiments/yield_revision.md), [release_check.md](experiments/release_check.md) | `uv run arm-study --config configs/i405_validation_yield.yaml` |
 | Main study: four rules, one-factor changes               | [rule_ablation.md](experiments/rule_ablation.md)                                                        | see Quick start                                               |
 | Final study: the main study on the revised model, with its validation and replication | [final_study.md](experiments/final_study.md) | `scripts/run_final_study.sh` |
+| Queue rule as the lecture states it: the results do not depend on its form | [queue_rule_check.md](experiments/queue_rule_check.md) | `uv run arm-study --config configs/i405_queue_rule_check.yaml` |
 | Ramp and mainline demand scaled separately               | [ramp_mainline_mix.md](experiments/ramp_mainline_mix.md)                                                | `uv run arm-ablation --config configs/i405_mix.yaml`        |
 | Which driver trait matters                               | [driver_traits.md](experiments/driver_traits.md)                                                        | `uv run arm-study --config configs/i405_driver_traits.yaml` |
 | Driver populations (before calibration)                  | [driver_populations.md](experiments/driver_populations.md)                                              | `uv run arm-drivers`                                        |
