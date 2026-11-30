@@ -1,4 +1,5 @@
 // Final presentation, ramp metering + signal pathway, CEE C281, Team 3 (8 min, individual).
+// Styled after the UCLA Samueli School of Engineering template (logo: samueli_logo.png).
 // Build from the repository root:
 //   npm install --prefix /tmp/deck pptxgenjs && NODE_PATH=/tmp/deck/node_modules node docs/final_presentation/build_deck_ramp_signal.js
 // Ramp numbers: docs/mid_report (run 20261119T200447_267513Z) and experiments/release_check.md
@@ -15,18 +16,27 @@ const FIG = `${REPO}/docs/mid_report/fig`;
 const SIG = `${REPO}/docs/final_report/fig`;
 const PRES = `${REPO}/docs/final_presentation`;
 const OUT = `${PRES}/final_presentation_ramp_signal.pptx`;
+const LOGO = `${PRES}/samueli_logo.png`;
 
+// Look of the UCLA Samueli School of Engineering template (docs in the i405-case-study
+// repository: samueli_template.pptx): Arial, a gray bold title over a UCLA-blue rule, the
+// school logo at the bottom left, white slides. Its 10 x 5.625 in layout is drawn here at
+// 13.333 x 7.5 in, the same shape.
 const THEME = {
-  name: "Ventura Ramp",
-  headFontFace: "Cambria",
-  bodyFontFace: "Calibri",
+  name: "UCLA Samueli",
+  headFontFace: "Arial",
+  bodyFontFace: "Arial",
   colors: {
-    dk1: "1B1F23", lt1: "FFFFFF", dk2: "1F2E36", lt2: "EDF1F3",
-    accent1: "0B7A55", accent2: "E4572E", accent3: "F2A900",
-    accent4: "2F6FB0", accent5: "5F6B73", accent6: "1AA37A",
-    hlink: "2F6FB0", folHlink: "5F6B73",
+    dk1: "3B3C3E", lt1: "FFFFFF", dk2: "00375B", lt2: "EEF3F8",
+    accent1: "2774AE", accent2: "B45F06", accent3: "FFC72B",
+    accent4: "005587", accent5: "6E6F72", accent6: "2774AE",
+    hlink: "00375B", folHlink: "6E6F72",
   },
 };
+const TITLE_GRAY = "57585B"; // the template's title color
+const RULE = "2774AE"; // and its rule
+const PANEL = "C9D5E2"; // outline of a panel; the template has no tinted panels
+const FS = 0.88; // Arial is wider than the Calibri the boxes were laid out for
 const HEX = THEME.colors;
 
 const pres = new pptxgen();
@@ -39,13 +49,22 @@ const W = 13.333;
 
 const FOOT = "M. A. Martinez Garcia  ·  CEE C281  ·  Team 3";
 
+const rule = (x, y, w) => ({ rect: { x, y, w, h: 0.045, fill: { color: RULE }, line: { color: RULE, width: 0 } } });
+const FOOTER = [
+  { image: { path: LOGO, x: 0.6, y: 6.98, w: 1.55, h: 0.3 } },
+  { text: { text: FOOT, options: { x: 6.1, y: 7.02, w: 6.0, h: 0.3, fontSize: 9, color: C.accent5, align: "right", margin: 0 } } },
+];
+
 pres.defineSlideMaster({
-  title: "TITLE_DARK",
-  background: { color: C.text2 },
+  title: "TITLE",
+  background: { color: C.background1 },
   objects: [
-    { placeholder: { options: { name: "kicker", type: "body", x: 0.8, y: 1.1, w: 7.9, h: 0.4, fontSize: 14, bold: true, color: C.accent3, charSpacing: 2, margin: 0 }, text: "" } },
-    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 1.6, w: 8.0, h: 2.2, fontSize: 36, bold: true, color: C.background1, fontFace: THEME.headFontFace, valign: "top", align: "left", margin: 0 }, text: "" } },
-    { placeholder: { options: { name: "subtitle", type: "body", x: 0.8, y: 3.9, w: 7.9, h: 1.3, fontSize: 16, color: C.background2, valign: "top", margin: 0 }, text: "" } },
+    { image: { path: LOGO, x: 0.8, y: 0.65, w: 2.9, h: 0.562 } },
+    { placeholder: { options: { name: "kicker", type: "body", x: 0.8, y: 1.95, w: 7.8, h: 0.35, fontSize: 13, bold: true, color: C.accent1, charSpacing: 2, margin: 0 }, text: "" } },
+    rule(0.8, 2.42, 7.8),
+    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 2.55, w: 7.8, h: 1.75, fontSize: 32, bold: true, color: TITLE_GRAY, valign: "middle", align: "left", margin: 0 }, text: "" } },
+    rule(0.8, 4.4, 7.8),
+    { placeholder: { options: { name: "subtitle", type: "body", x: 0.8, y: 4.6, w: 7.8, h: 1.1, fontSize: 14, color: C.text1, valign: "top", margin: 0 }, text: "" } },
   ],
 });
 
@@ -54,34 +73,37 @@ pres.defineSlideMaster({
   background: { color: C.background1 },
   margin: [0.5, 0.6, 0.6, 0.6],
   objects: [
-    { placeholder: { options: { name: "kicker", type: "body", x: 0.6, y: 0.32, w: 12.1, h: 0.3, fontSize: 12, bold: true, color: C.accent1, charSpacing: 2, margin: 0 }, text: "" } },
-    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.62, w: 12.1, h: 0.75, fontSize: 30, bold: true, color: C.text2, fontFace: THEME.headFontFace, valign: "middle", align: "left", margin: 0 }, text: "" } },
-    { text: { text: FOOT, options: { x: 0.6, y: 7.05, w: 6, h: 0.3, fontSize: 10, color: C.accent5, margin: 0 } } },
+    { placeholder: { options: { name: "kicker", type: "body", x: 0.6, y: 0.24, w: 12.1, h: 0.26, fontSize: 11, bold: true, color: C.accent1, charSpacing: 2, margin: 0 }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.5, w: 12.13, h: 0.68, fontSize: 26, bold: true, color: TITLE_GRAY, valign: "middle", align: "left", margin: 0 }, text: "" } },
+    rule(0.6, 1.22, 12.13),
+    ...FOOTER,
   ],
-  slideNumber: { x: 12.2, y: 7.05, w: 0.5, h: 0.3, fontSize: 10, color: C.accent5, align: "right" },
+  slideNumber: { x: 12.2, y: 7.02, w: 0.5, h: 0.3, fontSize: 9, color: C.accent5, align: "right" },
 });
 
-pres.defineSlideMaster({
-  title: "CONTENT_DARK",
-  background: { color: C.text2 },
-  objects: [
-    { placeholder: { options: { name: "kicker", type: "body", x: 0.6, y: 0.32, w: 12.1, h: 0.3, fontSize: 12, bold: true, color: C.accent3, charSpacing: 2, margin: 0 }, text: "" } },
-    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.62, w: 12.1, h: 0.75, fontSize: 30, bold: true, color: C.background1, fontFace: THEME.headFontFace, valign: "middle", align: "left", margin: 0 }, text: "" } },
-    { text: { text: FOOT, options: { x: 0.6, y: 7.05, w: 6, h: 0.3, fontSize: 10, color: C.background2, margin: 0 } } },
-  ],
-  slideNumber: { x: 12.2, y: 7.05, w: 0.5, h: 0.3, fontSize: 10, color: C.background2, align: "right" },
-});
+// The table and text sizes below were set for Calibri: scale them for Arial in one place.
+const addSlide = pres.addSlide.bind(pres);
+pres.addSlide = (options) => {
+  const slide = addSlide(options);
+  const addTable = slide.addTable.bind(slide);
+  slide.addTable = (rows, o = {}) => addTable(rows, { ...o, fontSize: (o.fontSize || 12) * FS });
+  return slide;
+};
 
 // ---------- helpers ----------
 function head(s, kicker, title) {
   s.addText(kicker, { placeholder: "kicker" });
   s.addText(title, { placeholder: "title" });
 }
-function card(s, x, y, w, h, name, fill = C.background2) {
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: fill }, line: { color: fill }, objectName: name });
+function card(s, x, y, w, h, name) {
+  s.addShape(pres.shapes.RECTANGLE, { x, y, w, h, fill: { color: C.background1 }, line: { color: PANEL, width: 0.75 }, objectName: name });
 }
 function txt(s, text, o) {
-  s.addText(text, { isTextBox: true, margin: 0, valign: "top", fontSize: 15, color: C.text1, ...o });
+  const size = (n) => Math.round(n * FS * 2) / 2;
+  const runs = Array.isArray(text)
+    ? text.map((r) => (r.options && r.options.fontSize ? { ...r, options: { ...r.options, fontSize: size(r.options.fontSize) } } : r))
+    : text;
+  s.addText(runs, { isTextBox: true, margin: 0, valign: "top", color: C.text1, ...o, fontSize: size(o.fontSize || 15) });
 }
 function stat(s, x, y, w, big, label, color = C.accent1, name = "stat", size = 30) {
   card(s, x, y, w, 1.3, name);
@@ -97,32 +119,31 @@ function bullets(items, o = {}) {
     options: { bullet: { indent: 14 }, breakLine: i < items.length - 1, paraSpaceAfter: 6, ...o },
   }));
 }
-// numbered circle + bold head + body
+// bold head + body beside a short blue bar (the template has no numbered circles)
 function point(s, n, x, y, w, headText, body, h = 1.2) {
-  s.addShape(pres.shapes.OVAL, { x, y: y + 0.02, w: 0.42, h: 0.42, fill: { color: C.accent1 }, line: { color: C.accent1 }, objectName: `num${n}` });
-  txt(s, String(n), { x, y: y + 0.02, w: 0.42, h: 0.42, fontSize: 15, bold: true, color: C.background1, align: "center", valign: "middle" });
+  s.addShape(pres.shapes.RECTANGLE, { x, y: y + 0.03, w: 0.06, h: 0.44, fill: { color: RULE }, line: { color: RULE, width: 0 }, objectName: `bar${n}` });
   txt(s, [
     { text: headText, options: { bold: true, breakLine: true, fontSize: 15, color: C.text2 } },
     { text: body, options: { fontSize: 13, color: C.text1 } },
-  ], { x: x + 0.6, y, w: w - 0.6, h });
+  ], { x: x + 0.22, y, w: w - 0.22, h });
 }
 
 const TABLE = { fontSize: 12, color: C.text1, valign: "middle", border: { type: "solid", pt: 0.75, color: "D5DCE0" }, fill: { color: C.background1 } };
-const good = (t) => ({ text: t, options: { bold: true, color: C.accent1 } });
+const good = (t) => ({ text: t, options: { bold: true, color: C.text2 } });
 const bad = (t) => ({ text: t, options: { bold: true, color: C.accent2 } });
-const th = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.text2 } } });
+const th = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.accent1 } } });
 
 // ---------- 1. Title ----------
 pres.addSection({ title: "Introduction" });
-let s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Introduction" });
+let s = pres.addSlide({ masterName: "TITLE", sectionTitle: "Introduction" });
 s.addText("CEE C281 · FINAL PRESENTATION · TEAM 3", { placeholder: "kicker" });
 s.addText("Feedback Traffic Control:\nI-405 Ramp Metering and\nan Actuated Signal", { placeholder: "title" });
 s.addText("Part 1: the metering rules in use against a calibrated ALINEA at the I-405 SB Ventura Blvd on-ramp. Part 2, the course pathway: detector-actuated control of an isolated intersection against a Webster fixed-time plan.", { placeholder: "subtitle" });
 txt(s, [
-  { text: "Manuel A. Martinez Garcia", options: { bold: true, breakLine: true, fontSize: 18, color: C.background1 } },
-  { text: "CEE C281, Fall 2026  ·  Team 3 (individual project)  ·  30 November 2026", options: { fontSize: 14, color: C.background2 } },
-], { x: 0.8, y: 5.5, w: 7.6, h: 0.9 });
-card(s, 9.1, 0.9, 3.6, 5.7, "site card", C.background1);
+  { text: "Manuel A. Martinez Garcia", options: { bold: true, breakLine: true, fontSize: 18, color: C.text2 } },
+  { text: "CEE C281, Fall 2026  ·  Team 3 (individual project)  ·  30 November 2026", options: { fontSize: 14, color: C.accent5 } },
+], { x: 0.8, y: 5.9, w: 7.8, h: 0.9 });
+card(s, 9.1, 0.9, 3.6, 5.7, "site card");
 img(s, `${FIG}/site_geometry.png`, 9.82, 1.05, 2.16, 2.28, "Plan view of the I-405 SB Ventura Blvd loop on-ramp with the meter line");
 img(s, `${SIG}/intersection_layout.png`, 9.85, 3.5, 2.11, 2.0, "Isolated two-phase intersection used for the signal pathway");
 txt(s, "Part 1: the real ramp (LA-405 PM 39.09)  ·  Part 2: the intersection", { x: 9.3, y: 5.75, w: 3.2, h: 0.7, fontSize: 11, color: C.accent5, align: "center" });
@@ -260,14 +281,14 @@ s.addChart(pres.charts.BAR, [
   { name: "Caltrans plan", labels: cats, values: [3.25, -3.4, -0.6, -2.65, 0.05, -5.25, 3.25] },
 ], {
   x: 0.6, y: 1.5, w: 7.3, h: 4.85, barDir: "bar", barGrouping: "clustered", barGapWidthPct: 60,
-  chartColors: [HEX.accent6, HEX.accent2],
+  chartColors: [HEX.accent1, HEX.accent3],
   catAxisOrientation: "maxMin", catAxisLabelPos: "low", catAxisLabelColor: HEX.dk1, catAxisLabelFontSize: 12, catAxisLabelFontFace: "+mn-lt",
   valAxisLabelColor: HEX.accent5, valAxisLabelFontSize: 11, valAxisLabelFontFace: "+mn-lt",
   valAxisMinVal: -20, valAxisMaxVal: 5, valAxisMajorUnit: 5,
   valGridLine: { color: "D5DCE0", size: 0.75 }, catGridLine: { style: "none" },
   showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: "0.0", dataLabelFontSize: 10, dataLabelColor: HEX.dk1, dataLabelFontFace: "+mn-lt",
   showLegend: true, legendPos: "t", legendFontSize: 12, legendFontFace: "+mn-lt",
-  showTitle: true, title: "Rule minus no meter: minutes of persistent congestion (mean of 10 paired seeds)", titleFontSize: 12, titleColor: HEX.dk2, titleFontFace: "+mn-lt",
+  showTitle: true, title: "Rule minus no meter: congested minutes (mean of 10 paired seeds)", titleFontSize: 11, titleColor: HEX.dk2, titleFontFace: "+mn-lt",
 });
 txt(s, "On the revised model (final study, 1,640 runs, Appendix G): demand −10 % −7.9 and through −25 % −8.8 still count and repeat on new seeds and a second day; ramp −25 % and free exit no longer count.", { x: 0.6, y: 6.38, w: 7.3, h: 0.5, fontSize: 11, color: C.accent5 });
 card(s, 8.2, 1.55, 4.55, 1.75, "counted card");
@@ -375,7 +396,7 @@ s.addNotes("~60 s. DEMO VIDEO, 55 s, no sound. Click the video if it does not st
 
 // ---------- Conclusion (both) ----------
 pres.addSection({ title: "Conclusion" });
-s = pres.addSlide({ masterName: "CONTENT_DARK", sectionTitle: "Conclusion" });
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Conclusion" });
 head(s, "CONCLUSIONS AND ADOPTION", "Control helps only where there is capacity to reallocate");
 const cols = [
   ["Ramp metering", [
@@ -393,17 +414,17 @@ const cols = [
 ];
 cols.forEach(([h, items], i) => {
   const x = 0.6 + i * 4.1;
-  card(s, x, 1.6, 3.85, 3.45, `col ${h}`, "2B3E48");
+  card(s, x, 1.6, 3.85, 3.45, `col ${h}`);
   txt(s, [
-    { text: h, options: { bold: true, breakLine: true, fontSize: 17, color: C.accent3 } },
-    ...bullets(items, { fontSize: 15, color: C.background1, paraSpaceAfter: 10 }),
+    { text: h, options: { bold: true, breakLine: true, fontSize: 17, color: C.accent1 } },
+    ...bullets(items, { fontSize: 15, color: C.text1, paraSpaceAfter: 10 }),
   ], { x: x + 0.25, y: 1.8, w: 3.35, h: 3.15 });
 });
 txt(s, [
-  { text: "Adopt: ", options: { bold: true, color: C.accent3 } },
-  { text: "ALINEA over the Caltrans plan (never worse, safe fallback), knowing it cannot fix this peak; actuated over fixed time where demand shifts, after adding a dead-detector alarm.", options: { color: C.background1 } },
+  { text: "Adopt: ", options: { bold: true, color: C.accent1 } },
+  { text: "ALINEA over the Caltrans plan (never worse, safe fallback), knowing it cannot fix this peak; actuated over fixed time where demand shifts, after adding a dead-detector alarm.", options: { color: C.text1 } },
 ], { x: 0.6, y: 5.3, w: 12.15, h: 0.8, fontSize: 16 });
-txt(s, "Simulated comparisons, not field findings.  Code and data: github.com/manpazito/i405-ventura-ramp-control", { x: 0.6, y: 6.4, w: 12.15, h: 0.35, fontSize: 12, color: C.background2 });
+txt(s, "Simulated comparisons, not field findings.  Code and data: github.com/manpazito/i405-ventura-ramp-control", { x: 0.6, y: 6.4, w: 12.15, h: 0.35, fontSize: 12, color: C.accent5 });
 s.addNotes("~25 s. One lesson across both parts: feedback control helps only where there is capacity to move around. The ramp has none in the peak, because the queue comes from downstream and storage is 25 cars, so no rule matters there. The signal does: when demand shifts, actuation moves green to where the cars are. At saturation both run out of room. Adoption on screen. Thank you.");
 
 // ---------- Appendix ----------
