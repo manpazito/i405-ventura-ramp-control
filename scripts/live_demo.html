@@ -74,7 +74,7 @@ function clock(s) {
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 }
 function sized(c) {
-  const r = devicePixelRatio || 1, w = c.clientWidth, h = +c.getAttribute("height");
+  const r = devicePixelRatio || 1, w = c.clientWidth, h = +(c.dataset.h ||= c.getAttribute("height"));
   if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); c.style.height = h + "px"; }
   const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h];
 }

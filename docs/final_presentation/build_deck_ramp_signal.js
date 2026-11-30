@@ -3,8 +3,10 @@
 //   npm install --prefix /tmp/deck pptxgenjs && NODE_PATH=/tmp/deck/node_modules node docs/final_presentation/build_deck_ramp_signal.js
 // Ramp numbers: docs/mid_report (run 20261119T200447_267513Z) and experiments/release_check.md
 // (run 20261130T005550_466824Z). Signal numbers: experiments/signal_control.md (run 20261130T012104_127388Z).
+// Slide 12 embeds docs/final_presentation/demo.mp4 (scripts/record_demo_video.py writes it and its cover).
 // Set APPLY_THEME to the pptx skill's apply_theme.js to write the theme colors; without it the
 // deck keeps Office's stock palette.
+const fs = require("fs");
 const path = require("path");
 const pptxgen = require("pptxgenjs");
 
@@ -359,21 +361,17 @@ s.addNotes("~35 s. Three cases where the design needs revision. Heavy demand: ev
 pres.addSection({ title: "Demonstration" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Demonstration" });
 head(s, "DEMONSTRATION", "Both systems: baseline against control, same arrivals");
-img(s, `${PRES}/demo_baseline_0730.png`, 0.6, 1.5, 6.3, 3.15, "Ramp live demo at 07:30 on the observed day: no meter and ALINEA");
-img(s, `${PRES}/signal_demo_shift.jpg`, 7.79, 1.5, 4.38, 3.15, "Signal replay at 40:00 of the shift scenario: fixed plan and actuated");
-txt(s, [
-  { text: "Ramp, observed day, 07:30. ", options: { bold: true, color: C.text2 } },
-  { text: "The ramp is full and cars wait on Ventura Blvd; ALINEA's queue rule forces 1,080 veh/h and the freeway looks the same. Then demand −10 %, 06:06: ALINEA holds 512 veh/h, congestion 12 → 5 min.", options: {} },
-], { x: 0.6, y: 4.8, w: 6.3, h: 1.2, fontSize: 13 });
-txt(s, [
-  { text: "Signal, shift, 40:00. ", options: { bold: true, color: C.text2 } },
-  { text: "Fixed leaves E/W queues of 9 and 7; actuated stretches E/W green to 36 s, then gaps out. Then heavy (every green maxes out) and detector missing (max recall).", options: {} },
-], { x: 7.2, y: 4.8, w: 5.55, h: 1.2, fontSize: 13 });
-card(s, 0.6, 6.15, 6.3, 0.6, "ramp command", C.text2);
-txt(s, "uv run python scripts/live_demo.py  →  localhost:8405", { x: 0.8, y: 6.15, w: 6.0, h: 0.6, fontSize: 13, color: C.background1, fontFace: "Courier New", valign: "middle" });
-card(s, 7.2, 6.15, 5.55, 0.6, "signal command", C.text2);
-txt(s, "open docs/final_presentation/signal_demo.html", { x: 7.4, y: 6.15, w: 5.25, h: 0.6, fontSize: 13, color: C.background1, fontFace: "Courier New", valign: "middle" });
-s.addNotes("~60 s. DEMO. Before the talk: start the ramp server (uv run python scripts/live_demo.py, open localhost:8405) and open docs/final_presentation/signal_demo.html in a second tab. RAMP, ~25 s: choose 'historical (observed)', Run, drag to 07:30: full ramp, cars on Ventura, ALINEA's meter forced up, freeway the same. Optionally x0.9 at 06:06: ALINEA holds 512 veh/h and congestion drops. SIGNAL, ~35 s: shift scenario, drag to about 22 min, Play at 15x: the E/W queue builds on the fixed side while actuated stretches E/W green; the decision line says gap-out. Then Heavy at 50 min: every green maxes out. If either fails, talk over these screenshots.");
+// The video is recorded from the two interactive demos by scripts/record_demo_video.py.
+s.addMedia({
+  type: "video", path: `${PRES}/demo.mp4`, x: 0.6, y: 1.45, w: 8.6, h: 4.8375,
+  cover: "data:image/png;base64," + fs.readFileSync(`${PRES}/demo_cover.png`).toString("base64"),
+});
+point(s, 1, 9.5, 1.45, 3.25, "0:00 · Ramp, observed day", "By 06:20 the ramp is full and cars wait on Ventura Blvd. The queue rule sets ALINEA's rate; the freeway looks the same.", 1.2);
+point(s, 2, 9.5, 2.75, 3.25, "0:15 · Ramp, demand −10 %", "ALINEA holds vehicles at the meter: 12 → 5 congested minutes.", 1.0);
+point(s, 3, 9.5, 3.85, 3.25, "0:25 · Signal, demand shift", "The fixed plan (left) keeps an E/W queue; actuated (right) stretches the E/W green, then gaps out.", 1.2);
+point(s, 4, 9.5, 5.15, 3.25, "0:44 · Signal, heavy demand", "Every actuated green runs to its maximum; queues grow under both.", 1.1);
+txt(s, "55 s, no sound. Recorded frame by frame from the two interactive demos, same simulation output and seed (scripts/record_demo_video.py). Live versions: uv run python scripts/live_demo.py; docs/final_presentation/signal_demo.html.", { x: 0.6, y: 6.4, w: 12.15, h: 0.45, fontSize: 11, color: C.accent5 });
+s.addNotes("~60 s. DEMO VIDEO, 55 s, no sound. Click the video if it does not start, and talk over it. 0:00, ramp on the observed day, no meter on top and ALINEA below: by 06:20 the ramp is full and cars wait on Ventura; the queue rule then pushes ALINEA's rate up, and the freeway detector looks the same under both. 0:15, demand 10 % lower: now ALINEA holds vehicles at the meter and the detector recovers sooner, 12 against 5 congested minutes. 0:25, the signal after demand shifted to E/W: the fixed plan on the left keeps an E/W queue; actuated on the right stretches the E/W green and gaps out. 0:44, heavy demand: every actuated green runs to its maximum and queues grow under both. If the video does not play, open docs/final_presentation/demo.mp4 in a browser.");
 
 // ---------- Conclusion (both) ----------
 pres.addSection({ title: "Conclusion" });

@@ -79,7 +79,10 @@ cd docs/final_report && latexmk -pdf final_report.tex
 
 `docs/final_report/data/signal_study/` is a copy of run `20261130T012104_127388Z`
 (tables, run metadata and the seed-1 traces). The demo is one self-contained HTML file:
-open it in a browser, no server needed. The slides are built by
+open it in a browser, no server needed. The slides carry a 55-second video of both demos,
+`docs/final_presentation/demo.mp4`, recorded frame by frame from the two pages by
+`uv run --no-project --with playwright python scripts/record_demo_video.py` (needs
+Chrome and ffmpeg). The slides are built by
 `docs/final_presentation/build_deck.js` (Node with `pptxgenjs`; command in its header);
 `build_deck_ramp_signal.js` builds the deck that presents the ramp study and the signal
 pathway together (`final_presentation_ramp_signal.pptx`; the `.pdf` beside it is the
