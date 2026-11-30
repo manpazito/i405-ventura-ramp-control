@@ -123,8 +123,6 @@ checks are separate from the prospective traffic validation gates.
 
 - Tell the instructor that no scaffold was supplied and that the signal pathway runs on
   a project-built intersection (D026); confirm that this is acceptable.
-- Commit and push the work of 2026-11-29 (D025 to D029); `origin/main` is at the
-  mid-report.
 - Whether the final report should present the final study (D029) in place of the
   mid-report's numbers for the foundation; it now cites both in one paragraph.
 - The source of ALINEA's queue rule (Smaragdis and Papageorgiou 2003, doi

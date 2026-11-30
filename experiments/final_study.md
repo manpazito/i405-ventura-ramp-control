@@ -243,8 +243,9 @@ count, conservation and gap columns and the count of override decisions were rea
 ### Results (run of 2026-11-29 to 30)
 
 Run `results/final-study/20261130T052310_518187Z` (not in Git), 1,640 runs in 2 h 35 min
-on 12 processes; the code is the working tree on top of commit `408405f`, with the
-SHA-256 of every source file in the run's `run.json`. Scored by
+on 12 processes; the code is the working tree on top of commit `408405f`, committed
+unchanged afterwards as `82368ad`, with the SHA-256 of every source file in the run's
+`run.json`. Scored by
 `scripts/final_study_table.py`; its output is `predictions.md` in the run folder and the
 two tables below are copied from it. Simulated, on a model calibrated in part, for one
 observed day. Differences are means of ten paired seeds with 95 % t intervals; bold
