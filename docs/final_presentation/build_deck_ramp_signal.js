@@ -10,6 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 const pptxgen = require("pptxgenjs");
+const FAQ = require("./faq_ramp_signal.js"); // one block of questions per slide
 
 const REPO = path.resolve(__dirname, "..", "..");
 const FIG = `${REPO}/docs/mid_report/fig`;
@@ -83,10 +84,15 @@ pres.defineSlideMaster({
 
 // The table and text sizes below were set for Calibri: scale them for Arial in one place.
 const addSlide = pres.addSlide.bind(pres);
+let slideCount = 0;
 pres.addSlide = (options) => {
   const slide = addSlide(options);
   const addTable = slide.addTable.bind(slide);
   slide.addTable = (rows, o = {}) => addTable(rows, { ...o, fontSize: (o.fontSize || 12) * FS });
+  // Speaker notes: the script of the slide, then its questions for the Q&A.
+  const addNotes = slide.addNotes.bind(slide);
+  const faq = FAQ[slideCount++];
+  slide.addNotes = (script) => addNotes(`${script}\n\nFAQ (for the Q&A, not part of the talk)\n\n${faq}`);
   return slide;
 };
 
@@ -639,8 +645,25 @@ txt(s, bullets([
 ], { fontSize: 12 }), { x: 6.6, y: 1.5, w: 6.15, h: 5.2 });
 s.addNotes("Backup: AI-use disclosure and key sources for both parts. The signal formulas were checked against Lecture 06; Webster, HCM, NCHRP 812 and ITE are cited from the lecture.");
 
+// pptxgenjs writes a slide's notes as one run, where a line break is not a paragraph:
+// give every line its own paragraph, with the questions in bold.
+async function noteParagraphs(file) {
+  const JSZip = require(require.resolve("jszip", { paths: [require.resolve("pptxgenjs")] }));
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const one = /<a:p><a:r><a:rPr lang="en-US" dirty="0"\/><a:t>([^<]*)<\/a:t><\/a:r><a:endParaRPr lang="en-US" dirty="0"\/><\/a:p>/;
+  for (const name of Object.keys(zip.files).filter((n) => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(n))) {
+    const xml = await zip.file(name).async("string");
+    if (!one.test(xml)) throw new Error(`${name}: notes are not in the form pptxgenjs writes`);
+    zip.file(name, xml.replace(one, (_, text) => text.split(/\r?\n/).map((line) =>
+      line ? `<a:p><a:r><a:rPr lang="en-US"${/^(Q:|FAQ )/.test(line) ? ' b="1"' : ""} dirty="0"/><a:t>${line}</a:t></a:r></a:p>` : '<a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p>').join("")));
+  }
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+}
+
 (async () => {
+  if (slideCount !== FAQ.length) throw new Error(`${slideCount} slides but ${FAQ.length} FAQ blocks`);
   await pres.writeFile({ fileName: OUT });
+  await noteParagraphs(OUT);
   if (process.env.APPLY_THEME) await require(process.env.APPLY_THEME).applyTheme(OUT, THEME);
   console.log("wrote", OUT);
 })();

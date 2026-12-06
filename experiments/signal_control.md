@@ -144,3 +144,92 @@ predictions need are quoted below.
 
 Limits: [signal control](../docs/mathematical_model/signal_control.md#limits). The
 results are comparisons within a synthetic, uncalibrated intersection model.
+
+## Final run and time-step check (2026-12-01, D033)
+
+**Final run.** The study was run again on the committed code (`27e8735`; the working
+tree differed only in the slide files), run `20261201T195525_152637Z`, 2.5 min on
+12 cores. `evaluation.csv`, `differences.csv`, `analytic.csv` and the seed-1 traces
+are identical byte for byte to run `20261130T012104_127388Z`, so every number above
+and in the final report is reproduced from committed code. Its `run.json` replaces
+the earlier one in `docs/final_report/data/signal_study/`; its config hash matches
+`configs/intersection.yaml`.
+
+**Time-step check.** The same 400 runs with `step_s` 0.25 s in place of 0.5 s
+(`configs/intersection_step025.yaml`; run `20261201T200602_210713Z`; copied to
+`docs/final_report/data/signal_study_step025/`). The discharge check gives 1,909 veh/h
+at both steps (start-up lost time 0.67 and 0.59 s). Conservation and every safety
+check hold in all runs; the smallest gap is 2.0 m.
+
+Every answer to the question repeats (actuated − fixed, s/veh, 0.5 s → 0.25 s):
+nominal +0.3 [−0.2, 0.8] → +0.7 [0.2, 1.2] (below the 1 s threshold, so no difference
+by the rule at either step); shift −15.6 [−20.3, −10.9] → −13.4 [−17.8, −9.0]; actuated
+against the time-of-day plan after the shift −3.9 [−7.0, −0.7] → −3.0 [−4.5, −1.4];
+heavy −184.5 → −190.9, and time-of-day − actuated −87.4 → −80.7; missing detector
++3.5 → +3.5; dead detector +1.5 → +1.7. Every reading of the question is the same.
+
+The agreement with the HCM formula is looser at the smaller step (simulated against
+HCM d1 + d2, s/veh; the HCM value moves with the measured saturation flow): nominal
+16.4 against 14.4; heavy fixed plan 384.2 against 359.6 (+7 %, against +0.2 % at
+0.5 s); heavy 150 s plan 112.5 against 96.7 (+16 %, against +1.6 %). The close match
+of the oversaturated cases at 0.5 s is therefore partly fortunate; the cause is
+likely the same as below (vehicles that clear on yellow), not checked.
+
+Two ablation values do not repeat:
+
+- **Heavy, maximum green 25 s:** +13.0 [11.5, 14.5] → +115.3 [111.1, 119.4] s/veh
+  against actuated; throughput 3,207 → 3,010 veh/h at the same 62 s cycle. Cause,
+  traced on seed 1: with identical drivers the saturated discharge repeats exactly
+  every cycle, so the first vehicle not across the line at the onset of yellow is in
+  the same state every time. At 0.25 s the platoon starts 0.25 s later after the green
+  (first crossing 1.25 s against 1.00 s), so at the onset of yellow that vehicle is
+  about 14 m from the line instead of 10 m. Measured after the onset step it needs
+  4.6 m/s² to stop at 0.5 s and 3.2 m/s² at 0.25 s, against the 3.0 m/s² of the
+  stop-or-go rule: at 0.5 s it always proceeds, at 0.25 s it almost always stops
+  (225 crossings on yellow in the hour against 4, seed 1, all approaches). One vehicle per
+  approach per cycle more or less is about 7 % of capacity, which oversaturation turns
+  into about 100 s/veh. The sign is robust; the size is not. This is a property of
+  identical drivers at a deterministic threshold, not a coding error.
+- **Heavy, passage time 1.0 s:** −2.1 [−4.0, −0.2] → −1.2 [−4.0, 1.7]: it no longer
+  counts, which turns prediction 6 from "partly contradicted" to "supported" at the
+  smaller step. Neither reading is relied on.
+
+**Calibration.** None was changed. The intersection is synthetic; the only value set
+to a target, `T` = 1.0 s for a saturation flow of 1,900 veh/h, gives 1,909 at both
+steps, and no field data exist for it.
+
+## Number check and deliberate breaks (2026-12-05, D034)
+
+**Numbers.** Every value typed in the final report for the signal pathway (Tables 2 to 4,
+the predictions table, the results text and the time-step paragraph) was recomputed
+from `evaluation.csv`, `differences.csv`, `analytic.csv` and `run.json` of
+`docs/final_report/data/signal_study/` and `signal_study_step025/`. Four did not match
+and were corrected in the report: the fixed plans against HCM in heavy demand are within
+2 % (+0.9 and +1.6 s/veh), not within 1 s/veh; the actuated cycle in heavy demand is
+92.6 s, written 93 s, not 92; N/S under the time-of-day plan after the shift pays
+30.9 s/veh, written 31, not 32 (32.3 is the N approach alone); the nominal values of
+prediction 7 are now in the order of its heavy values (60 s, then 25 s). The slides keep
+"92 s" for the cycle.
+
+**Deliberate breaks.** The report says ten deliberate breaks of the controller and
+scaffold each made a test fail; the breaks of 2026-11-29 were not recorded, so ten
+were chosen and listed before running, each applied alone to a copy of the code and run
+against `tests/test_signal.py`:
+
+| Break (one line) | Test that failed |
+| --- | --- |
+| Yellow without the factor 2 (`t_pr + v/a`) | `test_intergreen_kinematic` |
+| Webster's cycle without the + 5 | `test_webster_reproduces_lecture_example` |
+| HCM `d1` without the square | `test_hcm_delay_and_los` |
+| Minimum green not enforced | `test_actuated_gaps_out_after_minimum_green` |
+| Max-out disabled | `test_actuated_extends_then_maxes_out` |
+| An actuation does not reset the gap timer | `test_actuated_extends_then_maxes_out` |
+| A failed detector places no call | `test_missing_detector_places_its_phase_on_recall` |
+| All-red skipped | `test_fixed_time_sequence` |
+| Red is not an obstacle | `test_safety_and_conservation` |
+| Vehicles held at the boundary add no delay | none at first; `test_vehicles_held_at_the_boundary_count_as_delay`, added for it |
+
+Nine of ten failed a test as the code stood. The tenth did not: no test covered the
+boundary term of the delay, the part that makes residual queues count. One test was
+added (156 tests) and the break now fails it. The study results do not change: no
+simulation code was edited.

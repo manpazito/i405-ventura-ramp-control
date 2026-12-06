@@ -178,6 +178,14 @@ def test_safety_and_conservation(short, controller, scenario):
     assert m["requested_veh"] >= m["departed_veh"] + m["boundary_end_veh"]
 
 
+def test_vehicles_held_at_the_boundary_count_as_delay(short):
+    sim = ix.Intersection(short, short["scenarios"][0], "fixed", 1)
+    sim.waiting["E"] = sim.n["requested"]["E"] = 3  # more than one step can admit
+    sim.step()  # one vehicle enters at the desired speed (no delay); the rest wait
+    assert sim.waiting["E"] >= 2
+    assert sim.delay["E"] == pytest.approx(sim.h * sim.waiting["E"])
+
+
 def test_same_arrivals_under_every_controller(short):
     req = {
         c: ix.simulate(short, "heavy", c, 3)["metrics"]["requested_veh"]

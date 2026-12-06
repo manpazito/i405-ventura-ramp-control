@@ -27,7 +27,7 @@
 \renewcommand{\arraystretch}{1.08}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \input{submission}
-\newcommand{\ntests}{155} % automated tests in tests/ (uv run pytest)
+\newcommand{\ntests}{156} % automated tests in tests/ (uv run pytest)
 \newcommand{\vehh}{\,veh/h}
 \newcommand{\ci}[3]{$#1$ [$#2$, $#3$]} % mean [95 % interval]
 
@@ -47,7 +47,7 @@ The course project builds a shared foundation (simulation, observation, estimati
 a closed-loop traffic management center) and then one final control pathway
 \cite{guide2026}. My foundation is a calibrated microscopic model of the I-405
 southbound on-ramp from Ventura Boulevard in Los Angeles, on which I compared the
-Caltrans metering rules with ALINEA \cite{midreport}. Its main lesson shapes this report:
+Caltrans metering rules with ALINEA \cite{papageorgiou1991,midreport}. Its main lesson shapes this report:
 a ramp meter can only redistribute what the merge passes, and there the queue came from
 downstream, so no rule changed congestion at the observed demand. A signalized
 intersection is the opposite case: the controller owns the capacity it allocates. The
@@ -99,10 +99,10 @@ Webster's plan; (P2)~after the shift it cuts delay by more than 5~s/veh; (P3)~at
 demand every controller leaves a residual queue, and a 150~s time-of-day plan beats
 actuated control with a 40~s maximum green.
 
-\section{Sources, model and system design}\label{sec:model}
+\section{Sources and model}\label{sec:model}
 
 \subsection{Foundation}
-The ramp model, its PeMS calibration (free-flow speed, time gap and $\delta$ from the
+The ramp model, its PeMS \cite{pems} calibration (free-flow speed, time gap and $\delta$ from the
 fundamental diagram; acceleration from ramp vehicles served; held-out days within 3--10~\%
 of observed) and the 1,400-run comparison of four metering rules are reported in the
 mid-report \cite{midreport}. The signal pathway reuses its components: the IDM engine,
@@ -165,6 +165,8 @@ d=\frac{0.5\,C(1-g/C)^2}{1-\min(1,X)\,g/C}+900T\Bigl[(X-1)+\sqrt{(X-1)^2+\tfrac{
 \end{equation}
 with $c=s\,g/C$, $X=v/c$, $T=1$~h, $k=0.5$, $I=1$, and no initial-queue term.
 
+\section{System design}\label{sec:design}
+
 \subsection{Controllers, bounds, fallback and inputs}\label{sec:control}
 The controller is called every 0.5~s with the latest record of each stop-bar detector
 and nothing else: no positions, speeds or queues (the simulator's truth is used only to
@@ -221,19 +223,26 @@ Five one-hour scenarios: \emph{nominal} (500\vehh{} per approach), \emph{shift}
 approach, $X=1.19$ under the fixed plan), \emph{detector missing} (E detector flagged
 missing from 10 to 50~min) and \emph{detector dead} (valid zeros over the same window).
 Eight controllers: the four above and, for the CEE~281 ablation, actuated control with one
-setting changed (passage 1.0 or 3.0~s; maximum green 25 or 60~s). Seeds 1--10 give every
-controller the same arrivals: 400 runs (run \texttt{20261130T012104\_127388Z}).
+setting changed (passage 1.0 or 3.0~s; maximum green 25 or 60~s). Every run starts empty and lasts one hour; seeds 1--10 give every
+controller the same arrivals: 400 runs (run \texttt{20261201T195525\_152637Z} on the
+committed code, identical to the first run of the study).
 
 \section{Results}\label{sec:results}
 
 \textbf{Verification.} Vehicle conservation held at every step of every run. Across all
 400 runs there were no steps with two phases green or yellow together, no steps with
 vehicles of both phases in the box, no red-light runs and no overlapping vehicles. The
-simulated delay of the fixed plans matches the HCM formula at stationary demand
-(Table~\ref{tab:hcm}); oversaturated cases agree within 1~s/veh, and at nominal demand the
-model has 2~s more, which may come from the re-acceleration to $v_0$ beyond the box (not
-checked). \ntests{} automated tests pass; ten deliberate breaks of the controller and
-scaffold logic each made a test fail.
+simulated delay of the fixed plans is close to the HCM formula at stationary demand
+(Table~\ref{tab:hcm}): within 2~\% in heavy demand and 2~s above it at nominal
+(cause not checked). \ntests{} automated tests pass; ten deliberate breaks of the
+controller and scaffold logic each made a test fail. \textbf{Time step.} All 400 runs
+were repeated with a 0.25~s step in place of 0.5~s. The saturation flow stays at
+1,909\vehh{} and every answer to the question repeats: actuated minus fixed is
+\ci{+0.7}{0.2}{1.2}~s/veh at nominal (below the 1~s threshold), \ci{-13.4}{-17.8}{-9.0}
+after the shift, $-190.9$ in heavy demand, and $+3.5$ and $+1.7$ with the missing and dead
+detector. Two oversaturated magnitudes are step-sensitive (Section~\ref{sec:discussion}):
+the fixed plans move 7--16~\% above the HCM value, and the cost of a 25~s maximum green
+in heavy demand grows from 13 to 115~s/veh.
 
 \begin{table}[!htb]
 \centering\footnotesize
@@ -326,7 +335,7 @@ gives E/W the same 14.5~s, E/W reaches $X\approx0.93$ and its delay doubles
 (Figure~\ref{fig:shift}). Actuated control cuts delay by 15.6~s/veh, raises throughput by
 24\vehh{} and reduces service imbalance from 27.5 to 5.1~s. It also beats the time-of-day
 plan by \ci{3.9}{0.7}{7.0}~s/veh, against my prediction that it would come within 2~s: the
-time-of-day plan gives N/S only the 8~s minimum after the shift, and N/S pays 32~s/veh.
+time-of-day plan gives N/S only the 8~s minimum after the shift, and N/S pays 31~s/veh.
 Volume-density does the same as actuated (\ci{+0.2}{-0.1}{0.6}).
 
 \begin{figure}[!htb]
@@ -341,7 +350,7 @@ moving mean), with the time-of-day plan.}
 \textbf{Heavy demand (P3 supported).} Every controller ends the hour with a residual queue
 and vehicles held at the boundary: fixed 735 (621 at the boundary), actuated 350 (243),
 time-of-day 157 (61). Actuated control halves the fixed plan's delay, but 98~\% of its
-greens end by max-out, so its cycle is 92~s and it passes 3,236\vehh, against 3,430 for
+greens end by max-out, so its cycle is 93~s and it passes 3,236\vehh, against 3,430 for
 the 150~s time-of-day plan (Appendix Figure~\ref{fig:heavy}).
 
 \textbf{Detector faults.} With the E detector missing, the fault is diagnosed at once and
@@ -405,7 +414,12 @@ against the HCM 2~s), so absolute delays are low; presence detection at the stop
 only; demand synthetic and one hour starting empty; the scaffold is self-built, and its
 acceptance in place of the supplied one is not confirmed. No safety benefit is claimed:
 the box and red-run counts are numerical checks of the intergreen, not surrogate safety
-measures. The original texts of \cite{webster1958,hcm2022,nchrp812,ite2020} are cited for
+measures. The guide's manual audit of a hand-counted detector sample was not done.
+With identical drivers the saturated discharge repeats exactly each cycle, so
+whether the last vehicle clears on yellow is decided at the stop-or-go threshold the same
+way every cycle; a 0.25~s step tips it from proceeding to stopping, which moves capacity
+by about 7~\% with a 25~s maximum green. In oversaturation, signs are therefore more
+reliable than magnitudes. The original texts of \cite{webster1958,hcm2022,nchrp812,ite2020} are cited for
 provenance; every formula was implemented and checked as given in \cite{ma2026}.
 
 \begin{thebibliography}{99}
@@ -415,46 +429,46 @@ provenance; every formula was implemented and checked as given in \cite{ma2026}.
 J.~Ma, ``CEE 181 and 281 design project guide,'' Dept. Civil Environ. Eng., Univ.
 California, Los Angeles, CA, USA, Fall 2026, unpublished course material.
 
-\bibitem{ma2026}
-J.~Ma, ``CEE 181/281 Traffic operations and control, Lecture 06: Traffic signal
-control,'' Dept. Civil Environ. Eng., Univ. California, Los Angeles, CA, USA, Fall 2026,
-unpublished course material.
+\bibitem{papageorgiou1991}
+M.~Papageorgiou, H.~Hadj-Salem, and J.-M.~Blosseville, ``ALINEA: A local feedback
+control law for on-ramp metering,'' \emph{Transp. Res. Rec.}, no.~1320, pp.~59--64,
+1991.
 
 \bibitem{midreport}
 M.~A.~Martinez Garcia, ``Ramp metering at the I-405 southbound Ventura Boulevard
 on-ramp: The rules in use against a calibrated ALINEA,'' CEE C281 mid-report, Univ.
 California, Los Angeles, CA, USA, Nov. 2026. [Online]. Available: \url{\repourl}
 
-\bibitem{treiber2000}
-M.~Treiber, A.~Hennecke, and D.~Helbing, ``Congested traffic states in empirical
-observations and microscopic simulations,'' \emph{Phys. Rev.~E}, vol.~62, no.~2,
-pp.~1805--1824, Aug. 2000, doi: 10.1103/PhysRevE.62.1805.
-
-\bibitem{webster1958}
-F.~V.~Webster, ``Traffic signal settings,'' Road Research Laboratory, London, U.K.,
-Road Research Tech. Paper no.~39, 1958.
+\bibitem{ma2026}
+J.~Ma, ``CEE 181/281 Traffic operations and control, Lecture 06: Traffic signal
+control,'' Dept. Civil Environ. Eng., Univ. California, Los Angeles, CA, USA, Fall 2026,
+unpublished course material.
 
 \bibitem{hcm2022}
 Transportation Research Board, \emph{Highway Capacity Manual: A Guide for Multimodal
 Mobility Analysis}, 7th~ed. Washington, DC, USA: National Academies Press, 2022.
 
-\bibitem{nchrp812}
-T.~Urbanik \emph{et al.}, ``Signal timing manual,'' 2nd~ed., National Cooperative
-Highway Research Program, Washington, DC, USA, NCHRP Rep.~812, 2015.
+\bibitem{pems}
+California Department of Transportation, ``Performance Measurement System (PeMS),
+Station 5-Minute data, District~7, October 2022.'' Accessed: Nov. 2026. [Online].
+Available: \url{https://pems.dot.ca.gov}
+
+\bibitem{treiber2000}
+M.~Treiber, A.~Hennecke, and D.~Helbing, ``Congested traffic states in empirical
+observations and microscopic simulations,'' \emph{Phys. Rev.~E}, vol.~62, no.~2,
+pp.~1805--1824, Aug. 2000, doi: 10.1103/PhysRevE.62.1805.
 
 \bibitem{ite2020}
 Institute of Transportation Engineers, \emph{Guidelines for Determining Traffic Signal
 Change and Clearance Intervals}. Washington, DC, USA: ITE, 2020.
 
-\bibitem{papageorgiou1991}
-M.~Papageorgiou, H.~Hadj-Salem, and J.-M.~Blosseville, ``ALINEA: A local feedback
-control law for on-ramp metering,'' \emph{Transp. Res. Rec.}, no.~1320, pp.~59--64,
-1991.
+\bibitem{webster1958}
+F.~V.~Webster, ``Traffic signal settings,'' Road Research Laboratory, London, U.K.,
+Road Research Tech. Paper no.~39, 1958.
 
-\bibitem{pems}
-California Department of Transportation, ``Performance Measurement System (PeMS),
-Station 5-Minute data, District~7, October 2022.'' Accessed: Nov. 2026. [Online].
-Available: \url{https://pems.dot.ca.gov}
+\bibitem{nchrp812}
+T.~Urbanik \emph{et al.}, ``Signal timing manual,'' 2nd~ed., National Cooperative
+Highway Research Program, Washington, DC, USA, NCHRP Rep.~812, 2015.
 \end{thebibliography}
 
 \appendix
@@ -497,6 +511,8 @@ From the repository root, with \texttt{uv} installed:
   \nolinkurl{evaluation.csv} (Tables~\ref{tab:hcm}--\ref{tab:main}), \nolinkurl{differences.csv}
   (Table~\ref{tab:diff}), run metadata and traces. The tables of this report are copied in
   \nolinkurl{docs/final_report/data/signal_study/}.
+\item \texttt{uv run arm-signal -{}-config} \nolinkurl{configs/intersection_step025.yaml}: the
+  time-step check of Section~\ref{sec:results} (copy in \nolinkurl{data/signal_study_step025/}).
 \item \texttt{uv run python} \nolinkurl{scripts/final_report_figures.py}: Figures~1 (left), 2--5.
 \item \texttt{uv run python} \nolinkurl{scripts/signal_demo.py}: the interactive demonstration,
   \nolinkurl{docs/final_presentation/signal_demo.html}.
@@ -538,7 +554,7 @@ in full.
 4 & Missing detector: actuated $+\ge1$ vs its nominal, N/S pays; fixed unchanged & Supported & 20.1 vs 16.9; N/S 23.3 vs 16.9\\
 5 & Dead detector: E delay rises; no fallback logged & Supported & E 25.1 vs 16.8\\
 6 & Passage 1.0~s helps and 3.0~s hurts at nominal; no effect in heavy & In part & $-1.6$, $+1.8$; heavy 1.0~s: $-2.1$ [$-4.0$, $-0.2$]\\
-7 & Heavy: max green 60~s helps, 25~s hurts; neither matters at nominal & Supported & $-73.9$, $+13.0$; nominal $-0.8$, $+0.2$\\
+7 & Heavy: max green 60~s helps, 25~s hurts; neither matters at nominal & Supported & $-73.9$, $+13.0$; nominal $+0.2$, $-0.8$\\
 8 & Volume-density equals actuated at nominal and shift & Supported & $+0.3$, $+0.2$, intervals include 0\\
 \bottomrule
 \end{tabularx}

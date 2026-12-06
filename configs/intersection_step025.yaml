@@ -1,0 +1,81 @@
+# Time-step check of the signal study (D033): configs/intersection.yaml with step_s halved.
+# Every other value is the same. `uv run arm-signal --config configs/intersection_step025.yaml`
+# Isolated two-phase intersection: the signal pathway (D026). `uv run arm-signal`.
+# No scaffold was supplied; this is the minimal one the course guide asks for (p. 6).
+# Sources and limits: docs/mathematical_model/signal_control.md. Labels:
+#   [lecture]   Lecture 06 (Traffic Signal Control), slide numbers in the model document
+#   [site]      the I-405 site calibration (configs/i405.yaml, D023), reused
+#   [assumed]   project choice, not verified; varied in the ablation where marked
+schema_version: intersection-v1
+duration_s: 3600 # one analysis hour, T = 1 h in the HCM delay [lecture]
+step_s: 0.25 # half the study step; nothing else changed
+snapshot_interval_s: 1.0
+seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+vehicle:
+  length_m: 5.0 # [site]
+  desired_speed_mps: 13.4 # 30 mph urban approach speed [assumed]
+  # a, b, s0 [site]. T = 1.0 s makes the queue discharge 1,909 veh/h, the lecture base
+  # saturation flow of 1,900 (slide 33); the site T = 1.51 s gives 1,500 [lecture].
+  # delta 4 is Treiber's default: the site's delta 20 was fitted
+  # to the freeway diagram and is not carried to an arterial [assumed].
+  idm: {a_mps2: 2.5, b_mps2: 2.0, time_gap_s: 1.0, s0_m: 2.0, delta: 4}
+geometry: # one through lane per approach; no turns (guide: not required)
+  approach_m: 250 # stop line 250 m from the boundary: storage of about 35 vehicles [assumed]
+  box_m: 20 # stop line to far curb across the cross street [assumed]
+  exit_m: 100
+detectors:
+  zone_m: 18 # stop-bar presence zone, about 60 ft [assumed]
+discharge_check:
+  vehicles: 20 # standing queue discharged at the start of green [lecture slides 44-45]
+signal:
+  min_green_s: 8 # [assumed]
+  max_green_s: 40 # [assumed]; ablated
+  passage_time_s: 2.0 # gap allowed between actuations on a stop-bar presence zone [assumed]; ablated
+  max_presence_s: 180 # a zone covered longer than this is failed (stuck on) [assumed]
+  green_extension_s: 2.0 # e, effective-green extension into the yellow [lecture slide 37; HCM default]
+  cycle_bounds_s: [40, 150] # Webster cycle bounds [assumed]
+  intergreen:
+    reaction_s: 1.0 # driver perception-reaction time (ITE) [lecture slide 37]
+    yellow_decel_mps2: 3.0 # 10 ft/s2 (ITE); drivers who cannot stop within it proceed
+    round_s: 0.5
+  volume_density: # gap reduction [lecture slide 90]; values [assumed]
+    max_gap_s: 3.0
+    min_gap_s: 1.0
+    tbr_s: 10
+    ttr_s: 20
+design_scenario: nominal # the fixed plan is Webster's for this demand
+baseline: fixed
+controllers:
+  fixed: {mode: fixed, plan: design} # Webster plan for the design (nominal) demand
+  fixed_tod: {mode: fixed, plan: scenario} # time-of-day plans: Webster for each period's demand; knows the schedule [lecture slide 126]
+  actuated: {mode: actuated}
+  volume_density: {mode: volume_density}
+  # CEE 281 ablation: one actuated setting changed per entry
+  actuated_gap1: {mode: actuated, passage_time_s: 1.0}
+  actuated_gap3: {mode: actuated, passage_time_s: 3.0}
+  actuated_max25: {mode: actuated, max_green_s: 25}
+  actuated_max60: {mode: actuated, max_green_s: 60}
+scenarios:
+  - id: nominal # balanced demand
+    periods:
+      - {until_s: 3600, veh_per_h: {E: 500, W: 500, N: 500, S: 500}}
+  - id: shift # balanced, then a directional shift with the same total
+    periods:
+      - {until_s: 1200, veh_per_h: {E: 500, W: 500, N: 500, S: 500}}
+      - {until_s: 3600, veh_per_h: {E: 700, W: 700, N: 300, S: 300}}
+  - id: heavy # exposes storage, residual queues and unmet demand
+    periods:
+      - {until_s: 3600, veh_per_h: {E: 900, W: 900, N: 900, S: 900}}
+  - id: fault_missing # E stop-bar records missing (communication loss)
+    periods:
+      - {until_s: 3600, veh_per_h: {E: 500, W: 500, N: 500, S: 500}}
+    detector_fault: {sensor_id: E_stopbar, mode: missing, from_s: 600, until_s: 3000}
+  - id: fault_dead # E stop-bar detector dead: valid-looking zeros, not diagnosed
+    periods:
+      - {until_s: 3600, veh_per_h: {E: 500, W: 500, N: 500, S: 500}}
+    detector_fault: {sensor_id: E_stopbar, mode: stuck_off, from_s: 600, until_s: 3000}
+report:
+  timeline_window_s: [1800, 2100]
+  also_against: [actuated] # the ablation and volume-density are read against actuated
+  decision: # a paired difference counts when its 95 % t interval excludes zero and
+    at_least: {delay_per_veh_s: 1.0} # its mean reaches this (metrics not listed: interval only)

@@ -14,7 +14,7 @@ UCLA CEE 281, Fall 2026, individual project (manpazito). Plan:
 
 ```bash
 uv sync --locked          # Python 3.14 and pinned packages; use uv only
-uv run pytest             # 155 tests
+uv run pytest             # 156 tests
 uv run arm-study --config configs/i405_ablation.yaml --output results/rule-ablation  # main study (D024), ~2 h on 12 cores
 scripts/run_final_study.sh  # the same study on the revised model (D029) with its predictions scored, ~2.6 h; then `... replication` (25 min)
 ```
@@ -72,13 +72,18 @@ repository root:
 ```bash
 uv run arm-signal --analytic                    # discharge check, Webster plans, HCM delay (Table 2, HCM column)
 uv run arm-signal                               # the 400-run study, ~4 min; Tables 2-4, Figure 4 data
+uv run arm-signal --config configs/intersection_step025.yaml   # time-step check (0.25 s), Section 4
 uv run python scripts/final_report_figures.py   # Figures 1 (left)-5, from docs/final_report/data/signal_study/
 uv run python scripts/signal_demo.py            # the interactive demo, docs/final_presentation/signal_demo.html
 cd docs/final_report && latexmk -pdf final_report.tex
 ```
 
-`docs/final_report/data/signal_study/` is a copy of run `20261130T012104_127388Z`
-(tables, run metadata and the seed-1 traces). The demo is one self-contained HTML file:
+`docs/final_report/data/signal_study/` is a copy of run `20261201T195525_152637Z`
+(tables, run metadata and the seed-1 traces), made on the committed code and identical
+to the study's first run, `20261130T012104_127388Z`; the time-step check is copied in
+`signal_study_step025/` (D033). Figure 1 (right) is a static drawing,
+`docs/mid_report/fig/site_geometry.png`. The ramp numbers of Section 2 come from
+`scripts/run_final_study.sh` (above). The demo is one self-contained HTML file:
 open it in a browser, no server needed. The slides carry a 55-second video of both demos,
 `docs/final_presentation/demo.mp4`, recorded frame by frame from the two pages by
 `uv run --no-project --with playwright python scripts/record_demo_video.py` (needs

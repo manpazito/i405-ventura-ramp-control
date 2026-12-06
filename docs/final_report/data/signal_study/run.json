@@ -1,8 +1,8 @@
 {
-  "run_id": "20261130T012104_127388Z",
+  "run_id": "20261201T195525_152637Z",
   "config": "configs/intersection.yaml",
-  "config_sha256": "f0957f316f497d40a8643952a6e36d0c81475e2d925be96307816700a2be956f",
-  "git_commit": "408405f79c7b15020f134f02c9855d29df9d3b2d",
+  "config_sha256": "c9ab8a07a8fe0647e9dfbdaecc5cefe14befc4caffcb03b69011fc200aaabc34",
+  "git_commit": "27e8735f847fd89d6079a32ccffaaf6effe71e31-dirty",
   "python": "3.14.10",
   "runs": 400,
   "discharge": {

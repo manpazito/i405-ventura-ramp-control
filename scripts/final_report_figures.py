@@ -4,7 +4,7 @@
     uv run python scripts/final_report_figures.py --only ablation  # one of them
 
 Run from the repository root. Source: docs/final_report/data/signal_study/, a copy of
-the study run `20261130T012104_127388Z` (`uv run arm-signal`; tables, run.json and the
+the study run `20261201T195525_152637Z` (`uv run arm-signal`; tables, run.json and the
 seed-1 traces of five scenarios under three controllers). The ramp-metering figures are
 the mid-report's (scripts/mid_report_figures.py). Simulated values only.
 """
